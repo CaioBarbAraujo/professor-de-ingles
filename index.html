@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Teacher Alex — Tutor de Inglês (Áudio + Texto)</title>
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="description" content="Tutor interativo de inglês com conversação em áudio, correção de pronúncia, exercícios escritos e caderno de progresso." />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- Backdrop for mobile drawer -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-avatar">TA</div>
+          <div>
+            <h1>Teacher Alex</h1>
+            <span class="brand-sub">Áudio + Texto • Inglês Real</span>
+          </div>
+        </div>
+        <button class="icon-btn mobile-only" id="closeSidebarBtn" title="Fechar menu" aria-label="Fechar menu">✕</button>
+      </div>
+
+      <!-- Student Status Card -->
+      <div class="status-card">
+        <div class="status-row">
+          <span class="status-label">Nível CEFR</span>
+          <span class="level-badge" id="levelBadge">A definir</span>
+        </div>
+        <div class="status-stats">
+          <div class="stat">
+            <strong id="statVoice">0</strong>
+            <span>🎤 Voz</span>
+          </div>
+          <div class="stat">
+            <strong id="statText">0</strong>
+            <span>✍️ Escrita</span>
+          </div>
+          <div class="stat">
+            <strong id="statVocab">0</strong>
+            <span>🧠 Vocab</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lesson Modes -->
+      <div class="sidebar-section">
+        <div class="section-title">Modos de Aula</div>
+        <div class="mode-list">
+          <button class="mode-btn" data-mode="nivel">
+            <span class="mode-icon">🎯</span>
+            <span class="mode-text">
+              <strong>Teste de Nivelamento</strong>
+              <small>Descubra seu nível (voz + escrita)</small>
+            </span>
+          </button>
+          <button class="mode-btn" data-mode="conversa">
+            <span class="mode-icon">💬</span>
+            <span class="mode-text">
+              <strong>Conversa do Dia a Dia</strong>
+              <small>Alterna fala e escrita naturalmente</small>
+            </span>
+          </button>
+          <button class="mode-btn" id="openRoleplayBtn">
+            <span class="mode-icon">🎭</span>
+            <span class="mode-text">
+              <strong>Roleplay Prático</strong>
+              <small>Café, hotel, viagens, compras...</small>
+            </span>
+          </button>
+          <button class="mode-btn" data-mode="vocab">
+            <span class="mode-icon">🧠</span>
+            <span class="mode-text">
+              <strong>Vocabulário & Phrasal Verbs</strong>
+              <small>5 expressões + prática guiada</small>
+            </span>
+          </button>
+          <button class="mode-btn" data-mode="revisao">
+            <span class="mode-icon">🔄</span>
+            <span class="mode-text">
+              <strong>Revisão de Erros</strong>
+              <small>Mini-quiz com seus pontos fracos</small>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Saved Notebook Panel -->
+      <div class="sidebar-section notebook-section">
+        <div class="notebook-tabs">
+          <button class="tab-btn active" data-tab="vocab">Vocabulário (<span id="vocabCountTab">0</span>)</button>
+          <button class="tab-btn" data-tab="mistakes">Erros (<span id="mistakesCountTab">0</span>)</button>
+        </div>
+        <div class="notebook-list" id="notebookList"></div>
+      </div>
+
+      <!-- Sidebar Footer -->
+      <div class="sidebar-footer">
+        <button class="btn-secondary full-width" id="exportSummaryBtn">📋 Exportar Resumo (.md)</button>
+        <div class="footer-row">
+          <button class="btn-ghost" id="newChatBtn" title="Iniciar nova aula">＋ Nova Aula</button>
+          <button class="btn-ghost" id="openSettingsBtn" title="Configurações da API e Voz">⚙️ Config</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn" id="menuBtn" title="Abrir menu" aria-label="Abrir menu">☰</button>
+          <div>
+            <div class="topbar-title" id="sessionTitle">Aula com Teacher Alex</div>
+            <div class="topbar-meta">
+              <span class="status-dot" id="connectionDot"></span>
+              <span id="connectionLabel">Não configurado</span>
+            </div>
+          </div>
+        </div>
+        <div class="topbar-controls">
+          <button class="pill-toggle active" id="autoPlayToggle" title="Tocar áudio do Teacher Alex automaticamente">
+            🔊 <span>Auto-áudio</span>
+          </button>
+          <button class="pill-toggle" id="listeningModeToggle" title="Esconder texto em inglês para treinar o ouvido primeiro">
+            🎧 <span>Modo Escuta</span>
+          </button>
+          <button class="pill-toggle" id="speedToggle" title="Alternar velocidade do áudio (1.0x / 0.8x)">
+            ⚡ <span id="speedLabel">1.0x</span>
+          </button>
+          <button class="icon-btn" id="topSettingsBtn" title="Configurações" aria-label="Configurações">⚙️</button>
+        </div>
+      </header>
+
+      <!-- Chat Feed -->
+      <section class="chat-feed" id="chatFeed" aria-live="polite"></section>
+
+      <!-- Active Mission Banner -->
+      <div class="mission-banner mode-either" id="missionBanner">
+        <span class="mission-icon" id="missionIcon">💬</span>
+        <span class="mission-text" id="missionText">Escolha um modo de aula ao lado ou comece falando/escrevendo em inglês!</span>
+      </div>
+
+      <!-- Composer -->
+      <footer class="composer-wrap">
+        <!-- Recording Overlay -->
+        <div class="recording-bar hidden" id="recordingBar">
+          <div class="rec-info">
+            <span class="rec-dot"></span>
+            <span class="rec-timer" id="recTimer">00:00</span>
+            <div class="rec-visualizer" id="recVisualizer">
+              <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <div class="rec-live-preview" id="recLivePreview">Ouvindo você falar em inglês...</div>
+          <div class="rec-actions">
+            <button class="btn-danger-ghost" id="cancelRecBtn" title="Cancelar gravação">Cancelar</button>
+            <button class="btn-primary" id="sendRecBtn" title="Enviar áudio para o Teacher Alex">Enviar Áudio ➤</button>
+          </div>
+        </div>
+
+        <!-- Default Composer -->
+        <div class="composer" id="composerBar">
+          <button class="mic-btn" id="micBtn" title="Gravar resposta em voz (o Teacher Alex ouve sua pronúncia!)" aria-label="Gravar áudio">
+            <span class="mic-glyph">🎤</span>
+          </button>
+          <textarea
+            id="textInput"
+            rows="1"
+            placeholder="Escreva em inglês ou clique no 🎤 para responder falando..."
+            aria-label="Mensagem em inglês"
+          ></textarea>
+          <button class="send-btn" id="sendBtn" title="Enviar mensagem de texto" aria-label="Enviar">➤</button>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-overlay hidden" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>⚙️ Configurações do Teacher Alex</h2>
+        <button class="icon-btn" id="closeSettingsBtn" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="apiKeyInput">Chave da API do Gemini (Google AI Studio)</label>
+          <div class="input-with-btn">
+            <input type="password" id="apiKeyInput" placeholder="Cole sua chave AIza..." autocomplete="off" />
+            <button class="btn-ghost" id="toggleKeyVisBtn" type="button">👁️</button>
+          </div>
+          <p class="help-text">
+            Sua chave fica salva <strong>apenas no seu navegador</strong>. Você pode gerar uma chave gratuita em
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a>.
+          </p>
+          <div class="inline-actions">
+            <button class="btn-secondary" id="testApiBtn" type="button">🔌 Testar & Detectar Modelos</button>
+            <button class="btn-ghost" id="useDemoBtn" type="button">✨ Usar Modo Demo (sem chave)</button>
+          </div>
+          <div class="api-status" id="apiTestStatus"></div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="chatModelSelect">Modelo de Conversa & Audição</label>
+            <select id="chatModelSelect">
+              <option value="gemini-2.5-flash">gemini-2.5-flash (Recomendado)</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="correctionModeSelect">Estilo de Correção</label>
+            <select id="correctionModeSelect">
+              <option value="balanced">Equilibrado (Padrão)</option>
+              <option value="strict">Corrigir Tudo (Detalhado)</option>
+              <option value="fluid">Modo Fluido (Menos interrupções)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="ttsEngineSelect">Motor de Voz do Teacher Alex</label>
+          <select id="ttsEngineSelect">
+            <option value="browser">Voz do Navegador (Instantânea e Grátis)</option>
+            <option value="gemini">Voz Neural do Gemini (Ultra-natural • TTS)</option>
+          </select>
+          <p class="help-text">
+            Na opção <strong>Voz Neural do Gemini</strong>, o áudio fica super realista (com fallback automático para voz do navegador se atingir cota).
+          </p>
+        </div>
+
+        <div class="form-row" id="browserVoiceGroup">
+          <div class="form-group">
+            <label for="browserVoiceSelect">Voz em Inglês do Navegador</label>
+            <select id="browserVoiceSelect"></select>
+          </div>
+          <div class="form-group align-end">
+            <button class="btn-secondary" id="testVoiceBtn" type="button">🔊 Testar Voz</button>
+          </div>
+        </div>
+
+        <div class="form-row hidden" id="geminiVoiceGroup">
+          <div class="form-group">
+            <label for="geminiTtsModelSelect">Modelo TTS do Gemini</label>
+            <select id="geminiTtsModelSelect">
+              <option value="gemini-2.5-flash-preview-tts">gemini-2.5-flash-preview-tts</option>
+              <option value="gemini-3.1-flash-tts">gemini-3.1-flash-tts</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="geminiVoiceNameSelect">Voz do Teacher Alex</label>
+            <select id="geminiVoiceNameSelect">
+              <option value="Puck">Puck (Masculina • Natural/Animada)</option>
+              <option value="Charon">Charon (Masculina • Calma)</option>
+              <option value="Fenrir">Fenrir (Masculina • Firme)</option>
+              <option value="Kore">Kore (Feminina • Clara)</option>
+              <option value="Aoede">Aoede (Feminina • Natural)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Dados & Backup</label>
+          <div class="inline-actions">
+            <button class="btn-ghost" id="exportJsonBtn" type="button">💾 Baixar Backup JSON</button>
+            <label class="btn-ghost file-btn">
+              📂 Restaurar Backup
+              <input type="file" id="importJsonInput" accept="application/json" hidden />
+            </label>
+            <button class="btn-danger-ghost" id="resetAllBtn" type="button">🗑️ Limpar Tudo</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-primary" id="saveSettingsBtn">Salvar e Começar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Roleplay Modal -->
+  <div class="modal-overlay hidden" id="roleplayModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🎭 Escolha um Cenário de Roleplay</h2>
+        <button class="icon-btn" id="closeRoleplayBtn" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="roleplay-grid" id="roleplayGrid"></div>
+        <div class="form-group" style="margin-top: 16px;">
+          <label for="customRoleplayInput">Ou crie seu próprio cenário:</label>
+          <div class="input-with-btn">
+            <input type="text" id="customRoleplayInput" placeholder="Ex.: Entrevista de emprego para analista de BI..." />
+            <button class="btn-primary" id="startCustomRoleplayBtn" type="button">Começar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
