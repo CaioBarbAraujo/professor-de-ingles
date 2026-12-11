@@ -135,6 +135,8 @@
 
   let state = loadState();
   let isBusy = false;
+  let activeAbortController = null;
+  let lastFailedRequest = null;
   let activeAudio = null;
   let activePlayBtn = null;
   const ttsCache = new Map(); // msgId -> objectUrl
@@ -330,11 +332,35 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       }
     };
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
+    const controller = new AbortController();
+    activeAbortController = controller;
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 35000);
+
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new Error(
+          timedOut
+            ? `Tempo esgotado (35s) aguardando o modelo "${model}". Ele pode estar lento ou congestionado — tente "gemini-2.5-flash".`
+            : 'Requisição cancelada.'
+        );
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+      if (activeAbortController === controller) activeAbortController = null;
+    }
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -342,9 +368,12 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       throw new Error(msg);
     }
 
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const answerPart = parts.find((p) => p.text && !p.thought) || parts.find((p) => p.text);
+    const rawText = answerPart?.text;
     if (!rawText) {
-      throw new Error('Resposta vazia do Gemini. Tente novamente.');
+      const finishReason = data?.candidates?.[0]?.finishReason;
+      throw new Error(`Resposta vazia do Gemini${finishReason ? ` (${finishReason})` : ''}. Tente novamente.`);
     }
 
     const parsed = safeParseJson(rawText);
@@ -405,13 +434,13 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         .filter((name) => name.includes('tts'));
 
       if (chatModels.length) {
-        const preferred = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+        const preferred = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.5-pro'];
         const sorted = [
           ...preferred.filter((p) => chatModels.includes(p)),
           ...chatModels.filter((m) => !preferred.includes(m))
         ];
         el.chatModelSelect.innerHTML = sorted
-          .map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+          .map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}${m === 'gemini-2.5-flash' ? ' (Recomendado — mais rápido)' : ''}</option>`)
           .join('');
         if (sorted.includes(state.settings.chatModel)) {
           el.chatModelSelect.value = state.settings.chatModel;
@@ -827,11 +856,22 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
     if (isBusy) return;
     if (!ensureConfigured()) return;
 
+    const cleanText = text.trim();
+    const lastMsg = state.messages[state.messages.length - 1];
+    if (
+      lastMsg &&
+      lastMsg.role === 'user' &&
+      lastMsg.text === cleanText &&
+      Date.now() - (lastMsg.timestamp || 0) < 8000
+    ) {
+      return;
+    }
+
     const userMsg = {
       id: `u_${Date.now()}`,
       role: 'user',
       mode,
-      text: text.trim(),
+      text: cleanText,
       audioUrl: audioUrl || null,
       timestamp: Date.now()
     };
@@ -840,6 +880,7 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
     if (mode === 'voice') state.profile.voiceTurns += 1;
     else state.profile.textTurns += 1;
 
+    saveState();
     renderAll();
     scrollToBottom();
 
@@ -902,6 +943,7 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         structured,
         timestamp: Date.now()
       };
+      lastFailedRequest = null;
       state.messages.push(assistantMsg);
       state.expectedMode = structured.expected_mode || 'either';
       saveState();
@@ -915,19 +957,27 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       }
     } catch (err) {
       typingNode.remove();
-      showToast(`Erro na API: ${err.message}`);
+      lastFailedRequest = { userParts, summaryText };
+      const isCancelled = err?.message === 'Requisição cancelada.';
+      showToast(isCancelled ? 'Carregamento cancelado.' : `Erro na API: ${err.message}`);
       state.messages.push({
         id: `err_${Date.now()}`,
         role: 'assistant',
+        isError: true,
         structured: {
-          spoken_english: 'Oops! I had a quick connection issue reaching Gemini.',
-          portuguese_support: `Detalhe do erro: ${err.message}. Confira sua chave ou troque o modelo em ⚙️ Config.`,
+          spoken_english: isCancelled
+            ? 'Request cancelled. Ready whenever you want to try again!'
+            : 'Oops! I had trouble getting a response from Gemini.',
+          portuguese_support: isCancelled
+            ? 'Você cancelou o carregamento. Clique em "Tentar novamente" ou troque o modelo para gemini-2.5-flash (mais rápido).'
+            : `Detalhe: ${err.message}`,
           expected_mode: 'either',
-          prompt_instruction: 'Tente enviar novamente ou verifique as configurações.'
+          prompt_instruction: 'Clique em "Tentar novamente" abaixo (sem precisar redigitar).'
         },
         timestamp: Date.now()
       });
       renderAll();
+      scrollToBottom();
     } finally {
       isBusy = false;
       setComposerDisabled(false);
@@ -1171,6 +1221,15 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         ? `<div class="msg-mission-tag ${s.expected_mode || 'either'}">${missionLabel} — ${escapeHtml(s.prompt_instruction)}</div>`
         : '';
 
+      const retryHtml = msg.isError && lastFailedRequest ? `
+        <div class="inline-actions" style="margin-top:4px">
+          <button class="btn-primary" data-retry-last="${msg.id}">🔄 Tentar novamente</button>
+          ${state.settings.chatModel !== 'gemini-2.5-flash'
+            ? `<button class="btn-secondary" data-switch-flash="${msg.id}">⚡ Trocar para gemini-2.5-flash e tentar</button>`
+            : ''}
+        </div>
+      ` : '';
+
       return `
         <div class="msg assistant">
           <div class="msg-bubble">
@@ -1189,6 +1248,7 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
             ${feedbackHtml}
             ${expressionHtml}
             ${missionHtml}
+            ${retryHtml}
           </div>
         </div>
       `;
@@ -1219,10 +1279,17 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
     const div = document.createElement('div');
     div.className = 'msg assistant';
     div.innerHTML = `
-      <div class="msg-bubble" style="max-width:180px">
-        <div class="typing-dots"><span></span><span></span><span></span></div>
+      <div class="msg-bubble" style="max-width:340px;flex-direction:row;align-items:center;justify-content:space-between;gap:12px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="typing-dots"><span></span><span></span><span></span></div>
+          <span style="font-size:12.5px;color:var(--text-muted)">Pensando...</span>
+        </div>
+        <button class="chip-btn" data-cancel-req="1" title="Cancelar espera">✕ Cancelar</button>
       </div>
     `;
+    div.querySelector('[data-cancel-req]')?.addEventListener('click', () => {
+      if (activeAbortController) activeAbortController.abort();
+    });
     el.chatFeed.appendChild(div);
     return div;
   }
@@ -1230,6 +1297,7 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
   function setComposerDisabled(disabled) {
     el.sendBtn.disabled = disabled;
     el.micBtn.disabled = disabled;
+    el.textInput.disabled = disabled;
   }
 
   function scrollToBottom() {
@@ -1434,7 +1502,9 @@ ${recentMistakes}
     // Sidebar footer
     $('exportSummaryBtn').addEventListener('click', exportMarkdownSummary);
     $('newChatBtn').addEventListener('click', () => {
+      if (activeAbortController) activeAbortController.abort();
       stopAllAudio();
+      lastFailedRequest = null;
       state.messages = [];
       state.apiHistory = [];
       state.expectedMode = 'either';
@@ -1445,8 +1515,31 @@ ${recentMistakes}
     $('openSettingsBtn').addEventListener('click', openSettingsModal);
     $('topSettingsBtn').addEventListener('click', openSettingsModal);
 
-    // Chat delegation (play, slow, blur toggle, save expression)
+    // Chat delegation (play, slow, blur toggle, save expression, retry)
     el.chatFeed.addEventListener('click', (e) => {
+      const retryBtn = e.target.closest('[data-retry-last]');
+      if (retryBtn && lastFailedRequest && !isBusy) {
+        const errId = retryBtn.dataset.retryLast;
+        state.messages = state.messages.filter((m) => m.id !== errId);
+        const req = lastFailedRequest;
+        renderAll();
+        requestAssistantTurn(req.userParts, req.summaryText);
+        return;
+      }
+
+      const switchFlashBtn = e.target.closest('[data-switch-flash]');
+      if (switchFlashBtn && lastFailedRequest && !isBusy) {
+        const errId = switchFlashBtn.dataset.switchFlash;
+        state.settings.chatModel = 'gemini-2.5-flash';
+        state.messages = state.messages.filter((m) => m.id !== errId);
+        saveState();
+        const req = lastFailedRequest;
+        renderAll();
+        showToast('⚡ Modelo alterado para gemini-2.5-flash!');
+        requestAssistantTurn(req.userParts, req.summaryText);
+        return;
+      }
+
       const playBtn = e.target.closest('[data-play-id]');
       if (playBtn) {
         const msg = state.messages.find((m) => m.id === playBtn.dataset.playId);
