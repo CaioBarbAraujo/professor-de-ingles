@@ -47,10 +47,30 @@
         type: 'OBJECT',
         nullable: true,
         properties: {
-          what_you_said: { type: 'STRING' },
-          more_natural: { type: 'STRING' },
-          explanation_pt: { type: 'STRING' },
-          pronunciation_tip: { type: 'STRING' }
+          what_you_said: {
+            type: 'STRING',
+            description: 'The exact phrase or part where the student made a mistake or sounded unnatural (in English).'
+          },
+          more_natural: {
+            type: 'STRING',
+            description: 'The corrected, natural English sentence.'
+          },
+          more_natural_pt: {
+            type: 'STRING',
+            description: 'Natural Brazilian Portuguese (PT-BR) translation of more_natural so beginners understand the meaning immediately.'
+          },
+          explanation_pt: {
+            type: 'STRING',
+            description: 'Clear, beginner-friendly explanation in Brazilian Portuguese (PT-BR) pointing out exactly where the mistake was and why the correction is better.'
+          },
+          explanation_en: {
+            type: 'STRING',
+            description: 'Short, simple English version of the same explanation (1 sentence) so the student can compare EN and PT-BR side by side.'
+          },
+          pronunciation_tip: {
+            type: 'STRING',
+            description: 'When audio was sent, practical pronunciation tip in Portuguese with easy sound hints for Brazilians (mentioning the English word).'
+          }
         }
       },
       expression: {
@@ -248,17 +268,22 @@ DINÂMICA OBRIGATÓRIA DE ÁUDIO + ESCRITA:
 - ALTERNE ativamente o campo "expected_mode" entre "voice" (pedir para o aluno responder falando no microfone) e "text" (pedir para o aluno responder escrevendo para treinar grafia e estrutura). Exemplo: se o aluno acabou de escrever, no próximo turno peça uma resposta na VOZ ("voice"); se acabou de falar, alterne entre mais 1 turno na voz ou 1 desafio curto de escrita ("text")!
 - No campo "prompt_instruction", escreva uma instrução curta em português (1 linha) deixando claro se ele deve falar ou escrever agora.
 - Adapte "portuguese_support" ao nível:
-  * Se A1/A2 ou "A definir": inclua uma tradução/dica curta e acolhedora em português.
-  * Se B1: inclua português apenas se houver nuance importante.
-  * Se B2/C1/C2: deixe "portuguese_support" vazio (""), exceto se o aluno pedir.
+  * Se A1, A2, B1 ou "A definir": SEMPRE inclua a tradução natural em português do que você disse em "spoken_english", para quem ainda tem dificuldade na leitura em inglês acompanhar sem travar.
+  * Se B2/C1/C2: inclua tradução/dica em português apenas para expressões difíceis ou se o aluno pedir.
 
 QUANDO O ALUNO ENVIAR UM ÁUDIO DE VOZ:
 - Ouça atentamente o áudio enviado.
 - Preencha "user_transcript" com a transcrição fiel do que ele falou.
-- Se notar qualquer deslize de pronúncia, entonação ou ritmo, dê 1 dica prática e encorajadora em português no campo "feedback.pronunciation_tip" (ex.: som do "th", final "-ed", sílaba tônica).
+- Se notar qualquer deslize de pronúncia, entonação ou ritmo, dê 1 dica prática e encorajadora em português no campo "feedback.pronunciation_tip" (ex.: som do "th", final "-ed", sílaba tônica), citando a palavra em inglês.
 
-REGRAS DE CORREÇÃO:
+REGRAS DE CORREÇÃO (SEMPRE BILÍNGUE — INGLÊS + PORTUGUÊS):
 - ${corrRule}
+- REGRA OBRIGATÓRIA DE CLAREZA: sempre que preencher "feedback", preencha TODOS estes campos de forma bilíngue para que quem ainda não lê bem em inglês entenda 100% onde errou:
+  1. "what_you_said": trecho exato que o aluno falou/escreveu em inglês.
+  2. "more_natural": frase corrigida e natural em inglês.
+  3. "more_natural_pt": tradução natural em português (PT-BR) da frase corrigida.
+  4. "explanation_pt": explicação direta, simples e didática em português (PT-BR) mostrando exatamente onde estava o erro e como acertar.
+  5. "explanation_en": a mesma explicação curta em inglês simples (1 frase) para o aluno comparar os dois idiomas.
 - Fique atento a armadilhas clássicas de brasileiros: make vs do, have vs there is/are, actually vs currently, pretend vs plan, preposições (in/on/at, depend on, listen to, go home).
 - Quando fizer sentido (sem exagerar), inclua 1 expressão natural do dia a dia em "expression".
 - No Teste de Nivelamento (modo "nivel"): conduza 5 turnos progressivos (1 pergunta por turno, misturando fala e escrita). No 5º turno, dê o veredito CEFR em "detected_level", pontos fortes, 3 prioridades e plano de 4 semanas.
@@ -848,7 +873,9 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
           state.profile.mistakes.unshift({
             wrong: structured.feedback.what_you_said,
             right: structured.feedback.more_natural,
+            rightPt: structured.feedback.more_natural_pt || '',
             why: structured.feedback.explanation_pt || '',
+            whyEn: structured.feedback.explanation_en || '',
             pron: structured.feedback.pronunciation_tip || '',
             addedAt: new Date().toISOString()
           });
@@ -918,10 +945,12 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         prompt_instruction: '✍️ Sua vez ESCREVENDO! Escreva 1 ou 2 frases em inglês sobre o seu último fim de semana.',
         user_transcript: inputText.replace(/^\[.*?\]:\s*/, ''),
         feedback: {
-          what_you_said: 'Exemplo do Modo Demo: "I like study English"',
-          more_natural: 'I like studying English (ou: I like to study English)',
-          explanation_pt: 'Depois de "like", usamos o verbo com -ing ou com "to".',
-          pronunciation_tip: 'No Modo Real (com chave gratuita do Gemini), aqui aparece o feedback da sua pronúncia real!'
+          what_you_said: 'I like study English',
+          more_natural: 'I like studying English',
+          more_natural_pt: 'Eu gosto de estudar inglês',
+          explanation_pt: 'Em inglês, depois do verbo "like", o próximo verbo precisa ficar com "-ing" (studying) ou usar "to" antes (to study). Não usamos dois verbos diretos juntos como no português.',
+          explanation_en: 'After the verb "like", use the -ing form ("studying") or "to + verb" ("to study").',
+          pronunciation_tip: 'No Modo Real (com sua chave gratuita do Gemini), aqui aparece o feedback real da sua pronúncia!'
         },
         expression: {
           phrase: 'Hang out',
@@ -1016,9 +1045,13 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         <div class="nb-item">
           <div class="nb-item-top">
             <strong style="color:#6ee7b7">✅ ${escapeHtml(m.right)}</strong>
-            <button class="mini-icon-btn" data-del-mistake="${idx}" title="Remover">✕</button>
+            <div>
+              <button class="mini-icon-btn" data-speak-mistake="${idx}" title="Ouvir frase correta">🔊</button>
+              <button class="mini-icon-btn" data-del-mistake="${idx}" title="Remover">✕</button>
+            </div>
           </div>
-          <p><span style="color:#fda4af">❌ ${escapeHtml(m.wrong)}</span><br>${escapeHtml(m.why)}</p>
+          ${m.rightPt ? `<p style="color:#cbd5e1">🇧🇷 ${escapeHtml(m.rightPt)}</p>` : ''}
+          <p><span style="color:#fda4af">❌ ${escapeHtml(m.wrong)}</span><br>💡 ${escapeHtml(m.why)}${m.whyEn ? `<br><span style="color:#94a3b8;font-style:italic">🇺🇸 ${escapeHtml(m.whyEn)}</span>` : ''}</p>
         </div>
       `).join('');
     }
@@ -1081,14 +1114,19 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         : '';
 
       const fb = s.feedback;
-      const hasFeedback = fb && (fb.more_natural || fb.explanation_pt || fb.pronunciation_tip);
+      const hasFeedback = fb && (fb.more_natural || fb.explanation_pt || fb.explanation_en || fb.pronunciation_tip);
       const feedbackHtml = hasFeedback ? `
         <div class="feedback-card">
-          <div class="feedback-title">✨ Feedback Rápido</div>
-          ${fb.what_you_said ? `<div class="fb-line fb-wrong">❌ Você disse: "${escapeHtml(fb.what_you_said)}"</div>` : ''}
-          ${fb.more_natural ? `<div class="fb-line fb-right">✅ Mais natural: "${escapeHtml(fb.more_natural)}"</div>` : ''}
-          ${fb.explanation_pt ? `<div class="fb-line fb-why">💡 ${escapeHtml(fb.explanation_pt)}</div>` : ''}
-          ${fb.pronunciation_tip ? `<div class="fb-line fb-pron">🗣️ Pronúncia: ${escapeHtml(fb.pronunciation_tip)}</div>` : ''}
+          <div class="feedback-top">
+            <div class="feedback-title">✨ Correção Bilíngue (EN + PT-BR)</div>
+            ${fb.more_natural ? `<button class="chip-btn" data-speak-expr="${escapeAttr(fb.more_natural)}" title="Ouvir a frase correta em inglês">🔊 Ouvir correta</button>` : ''}
+          </div>
+          ${fb.what_you_said ? `<div class="fb-line fb-wrong">❌ <strong>Você disse:</strong> "${escapeHtml(fb.what_you_said)}"</div>` : ''}
+          ${fb.more_natural ? `<div class="fb-line fb-right">✅ <strong>Mais natural (EN):</strong> "${escapeHtml(fb.more_natural)}"</div>` : ''}
+          ${fb.more_natural_pt ? `<div class="fb-line fb-pt-trans">🇧🇷 <strong>Tradução (PT-BR):</strong> "${escapeHtml(fb.more_natural_pt)}"</div>` : ''}
+          ${fb.explanation_pt ? `<div class="fb-line fb-why-pt">💡 <strong>Onde ajustar (PT-BR):</strong> ${escapeHtml(fb.explanation_pt)}</div>` : ''}
+          ${fb.explanation_en ? `<div class="fb-line fb-why-en">🇺🇸 <strong>In English:</strong> ${escapeHtml(fb.explanation_en)}</div>` : ''}
+          ${fb.pronunciation_tip ? `<div class="fb-line fb-pron">🗣️ <strong>Pronúncia:</strong> ${escapeHtml(fb.pronunciation_tip)}</div>` : ''}
         </div>
       ` : '';
 
@@ -1188,7 +1226,7 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       .map((v) => `- **${v.phrase}** — ${v.meaning_pt} (*"${v.example}"*)`)
       .join('\n') || '- *(nenhuma expressão salva ainda)*';
     const recentMistakes = state.profile.mistakes.slice(0, 10)
-      .map((m) => `- ❌ "${m.wrong}" → ✅ **${m.right}** (${m.why})`)
+      .map((m) => `- ❌ "${m.wrong}" → ✅ **${m.right}**${m.rightPt ? ` (*${m.rightPt}*)` : ''} — 💡 ${m.why}${m.whyEn ? ` | 🇺🇸 *${m.whyEn}*` : ''}`)
       .join('\n') || '- *(nenhuma correção registrada ainda)*';
 
     const md = `### Aula — ${state.sessionTitle} (${today})
@@ -1333,6 +1371,12 @@ ${recentMistakes}
         saveState();
         renderHeaderAndStats();
         renderNotebook();
+        return;
+      }
+      const speakMistake = e.target.closest('[data-speak-mistake]')?.dataset.speakMistake;
+      if (speakMistake !== undefined) {
+        const m = state.profile.mistakes[Number(speakMistake)];
+        if (m?.right) speakText(m.right);
         return;
       }
       const delMistake = e.target.closest('[data-del-mistake]')?.dataset.delMistake;

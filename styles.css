@@ -681,6 +681,14 @@ button, input, select, textarea {
   gap: 6px;
 }
 
+.feedback-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .feedback-title {
   font-size: 11.5px;
   text-transform: uppercase;
@@ -690,12 +698,24 @@ button, input, select, textarea {
 }
 
 .fb-line {
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .fb-wrong { color: #fda4af; }
-.fb-right { color: #6ee7b7; font-weight: 600; }
-.fb-why { color: var(--text-muted); }
+.fb-right { color: #6ee7b7; }
+.fb-pt-trans { color: #e2e8f0; }
+.fb-why-pt {
+  color: #f8fafc;
+  background: rgba(245, 158, 11, 0.09);
+  border-left: 3px solid #fbbf24;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.fb-why-en {
+  color: var(--text-muted);
+  font-style: italic;
+  font-size: 12.5px;
+}
 .fb-pron { color: #7dd3fc; }
 
 /* Expression Card */
