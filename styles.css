@@ -652,12 +652,30 @@ button, input, select, textarea {
 }
 
 .pt-support {
-  font-size: 13px;
-  color: var(--text-muted);
-  background: rgba(148, 163, 184, 0.07);
+  font-size: 13.5px;
+  color: #cbd5e1;
+  background: rgba(129, 140, 248, 0.1);
   border-left: 3px solid var(--accent-2);
-  padding: 8px 12px;
+  padding: 9px 12px;
   border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: filter 0.2s ease;
+}
+
+.pt-support.blurred {
+  filter: blur(7px);
+  user-select: none;
+  cursor: pointer;
+}
+
+.pt-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #a5b4fc;
 }
 
 .user-transcript-box {

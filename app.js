@@ -28,7 +28,7 @@
       },
       portuguese_support: {
         type: 'STRING',
-        description: 'Optional short Portuguese hint or translation note adapted to CEFR level (empty string for B2+ unless needed).'
+        description: 'MANDATORY complete, natural Brazilian Portuguese (PT-BR) translation of everything said in spoken_english, with proper Portuguese accents. NEVER leave empty.'
       },
       expected_mode: {
         type: 'STRING',
@@ -77,17 +77,31 @@
         type: 'OBJECT',
         nullable: true,
         properties: {
-          phrase: { type: 'STRING' },
-          meaning_pt: { type: 'STRING' },
-          example: { type: 'STRING' }
-        }
+          phrase: {
+            type: 'STRING',
+            description: 'Real, natural everyday English expression (no placeholders, no underscores).'
+          },
+          meaning_pt: {
+            type: 'STRING',
+            description: 'Clear Brazilian Portuguese (PT-BR) meaning.'
+          },
+          example: {
+            type: 'STRING',
+            description: 'Natural example sentence in English using the expression.'
+          },
+          example_pt: {
+            type: 'STRING',
+            description: 'Brazilian Portuguese (PT-BR) translation of the example sentence.'
+          }
+        },
+        required: ['phrase', 'meaning_pt', 'example', 'example_pt']
       },
       detected_level: {
         type: 'STRING',
         description: 'Updated CEFR level estimate if clear (A1, A2, B1, B2, C1, C2), otherwise empty string.'
       }
     },
-    required: ['spoken_english', 'expected_mode', 'prompt_instruction']
+    required: ['spoken_english', 'portuguese_support', 'expected_mode', 'prompt_instruction']
   };
 
   const DEFAULT_STATE = {
@@ -266,10 +280,9 @@ ${recentMistakes || '- nenhum registrado ainda'}
 DINÂMICA OBRIGATÓRIA DE ÁUDIO + ESCRITA:
 - Você fala em voz alta o conteúdo de "spoken_english". Portanto, "spoken_english" deve ser 100% EM INGLÊS NATURAL, limpo, sem emojis, sem asteriscos de markdown e sem português (2 a 4 frases curtas e envolventes, sempre terminando com 1 pergunta ou micro-desafio claro).
 - ALTERNE ativamente o campo "expected_mode" entre "voice" (pedir para o aluno responder falando no microfone) e "text" (pedir para o aluno responder escrevendo para treinar grafia e estrutura). Exemplo: se o aluno acabou de escrever, no próximo turno peça uma resposta na VOZ ("voice"); se acabou de falar, alterne entre mais 1 turno na voz ou 1 desafio curto de escrita ("text")!
-- No campo "prompt_instruction", escreva uma instrução curta em português (1 linha) deixando claro se ele deve falar ou escrever agora.
-- Adapte "portuguese_support" ao nível:
-  * Se A1, A2, B1 ou "A definir": SEMPRE inclua a tradução natural em português do que você disse em "spoken_english", para quem ainda tem dificuldade na leitura em inglês acompanhar sem travar.
-  * Se B2/C1/C2: inclua tradução/dica em português apenas para expressões difíceis ou se o aluno pedir.
+- No campo "portuguese_support" (OBRIGATÓRIO EM TODAS AS RESPOSTAS): escreva SEMPRE a tradução completa e natural em português brasileiro (com acentuação correta) de TUDO o que você disse em "spoken_english". Nunca deixe esse campo vazio, em nenhum nível, para que o aluno consiga ler em inglês e conferir em português na hora.
+- No campo "prompt_instruction", escreva uma instrução curta em português brasileiro (com acentuação correta, 1 linha) deixando claro se ele deve falar ou escrever agora.
+- No campo "expression" (quando incluir uma expressão do momento): use apenas expressões reais e naturais em inglês (nunca use underscores ou palavras como placeholder), preenchendo SEMPRE "phrase", "meaning_pt", "example" e "example_pt" (tradução do exemplo em PT-BR).
 
 QUANDO O ALUNO ENVIAR UM ÁUDIO DE VOZ:
 - Ouça atentamente o áudio enviado.
@@ -929,18 +942,19 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
     const script = [
       {
         spoken_english: 'Hey there! I am Teacher Alex, and I am super excited to practice English with you. Let us start by speaking: tell me what you like doing in your free time!',
-        portuguese_support: 'Modo Demo ativo! Clique em 🎤 abaixo para falar em inglês (ou digite). Quando colocar sua chave gratuita do Gemini em ⚙️ Config, o Teacher Alex ouve sua pronúncia real!',
+        portuguese_support: 'Olá! Eu sou o Teacher Alex e estou super animado para praticar inglês com você. Vamos começar falando: me conte o que você gosta de fazer no seu tempo livre!',
         expected_mode: 'voice',
         prompt_instruction: '🎤 Sua vez na VOZ! Clique no microfone e conte em inglês o que você faz no tempo livre.',
         expression: {
           phrase: 'In my free time',
           meaning_pt: 'No meu tempo livre',
-          example: 'In my free time, I love working on tech projects and hanging out with my girlfriend.'
+          example: 'In my free time, I love working on tech projects and hanging out with my girlfriend.',
+          example_pt: 'No meu tempo livre, eu adoro trabalhar em projetos de tecnologia e sair/curtir com a minha namorada.'
         }
       },
       {
         spoken_english: 'That sounds awesome! Now let us switch to writing so we can practice sentence structure. Write one or two sentences about what you did last weekend.',
-        portuguese_support: 'Mandou bem! Agora vamos alternar para escrita para treinar verbos no passado.',
+        portuguese_support: 'Isso parece incrível! Agora vamos mudar para a escrita para praticarmos a estrutura das frases. Escreva uma ou duas frases sobre o que você fez no último fim de semana.',
         expected_mode: 'text',
         prompt_instruction: '✍️ Sua vez ESCREVENDO! Escreva 1 ou 2 frases em inglês sobre o seu último fim de semana.',
         user_transcript: inputText.replace(/^\[.*?\]:\s*/, ''),
@@ -955,19 +969,21 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         expression: {
           phrase: 'Hang out',
           meaning_pt: 'Passar tempo junto / dar um rolê',
-          example: 'I hung out with my friends on Saturday night.'
+          example: 'I hung out with my friends on Saturday night.',
+          example_pt: 'Eu saí / passei tempo com meus amigos no sábado à noite.'
         },
         detected_level: 'B1'
       },
       {
         spoken_english: 'Great job writing! Notice how alternating speaking and writing makes new phrases stick much faster. Now speak again: imagine you are at a coffee shop in New York. Order your favorite drink!',
-        portuguese_support: 'Excelente! Agora volte para o microfone e faça um pedido em uma cafeteria.',
+        portuguese_support: 'Ótimo trabalho escrevendo! Repare como alternar fala e escrita faz as novas frases fixarem muito mais rápido. Agora fale novamente: imagine que você está em uma cafeteria em Nova York. Peça sua bebida favorita!',
         expected_mode: 'voice',
         prompt_instruction: '🎤 Sua vez na VOZ! Peça sua bebida favorita em inglês como se estivesse numa cafeteria.',
         expression: {
           phrase: 'Can I get...?',
           meaning_pt: 'Pode me ver / Eu queria... (muito natural em pedidos)',
-          example: 'Hi! Can I get an iced latte with oat milk, please?'
+          example: 'Hi! Can I get an iced latte with oat milk, please?',
+          example_pt: 'Oi! Pode me ver um café com leite gelado e leite de aveia, por favor?'
         }
       }
     ];
@@ -1110,7 +1126,10 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         : '';
 
       const ptHtml = s.portuguese_support
-        ? `<div class="pt-support">🇧🇷 ${escapeHtml(s.portuguese_support)}</div>`
+        ? `<div class="pt-support ${blurredClass}" data-pt-id="${msg.id}">
+             <span class="pt-label">🇧🇷 Tradução em português</span>
+             <div>${escapeHtml(s.portuguese_support)}</div>
+           </div>`
         : '';
 
       const fb = s.feedback;
@@ -1131,8 +1150,9 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       ` : '';
 
       const ex = s.expression;
-      const isSaved = ex?.phrase && state.profile.vocab.some((v) => v.phrase.toLowerCase() === ex.phrase.toLowerCase());
-      const expressionHtml = ex?.phrase ? `
+      const isValidExpr = ex?.phrase && !/placeholder|_/i.test(ex.phrase) && (ex.meaning_pt || ex.example);
+      const isSaved = isValidExpr && state.profile.vocab.some((v) => v.phrase.toLowerCase() === ex.phrase.toLowerCase());
+      const expressionHtml = isValidExpr ? `
         <div class="expression-card">
           <div class="expression-top">
             <span class="expression-phrase">🧠 ${escapeHtml(ex.phrase)}</span>
@@ -1141,8 +1161,9 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
               <button class="chip-btn" data-save-expr="${msg.id}">${isSaved ? '⭐ Salvo' : '☆ Salvar'}</button>
             </div>
           </div>
-          <div style="color:var(--text-muted)">${escapeHtml(ex.meaning_pt || '')}</div>
-          ${ex.example ? `<div style="font-style:italic;color:#e2e8f0">"${escapeHtml(ex.example)}"</div>` : ''}
+          ${ex.meaning_pt ? `<div style="color:var(--text-muted)">🇧🇷 ${escapeHtml(ex.meaning_pt)}</div>` : ''}
+          ${ex.example ? `<div style="font-style:italic;color:#e2e8f0">🇺🇸 "${escapeHtml(ex.example)}"</div>` : ''}
+          ${ex.example_pt ? `<div style="font-size:12.5px;color:#94a3b8">🇧🇷 "${escapeHtml(ex.example_pt)}"</div>` : ''}
         </div>
       ` : '';
 
@@ -1446,17 +1467,24 @@ ${recentMistakes}
 
       const blurBtn = e.target.closest('[data-toggle-blur]');
       if (blurBtn) {
-        const txt = el.chatFeed.querySelector(`[data-english-id="${blurBtn.dataset.toggleBlur}"]`);
+        const id = blurBtn.dataset.toggleBlur;
+        const txt = el.chatFeed.querySelector(`[data-english-id="${id}"]`);
+        const ptTxt = el.chatFeed.querySelector(`[data-pt-id="${id}"]`);
         if (txt) {
           const isNowBlurred = txt.classList.toggle('blurred');
+          if (ptTxt) ptTxt.classList.toggle('blurred', isNowBlurred);
           blurBtn.textContent = isNowBlurred ? '👁️ Mostrar texto' : '🙈 Ocultar texto';
         }
         return;
       }
 
-      const englishDiv = e.target.closest('[data-english-id].blurred');
-      if (englishDiv) {
-        englishDiv.classList.remove('blurred');
+      const blurredBlock = e.target.closest('[data-english-id].blurred, [data-pt-id].blurred');
+      if (blurredBlock) {
+        const id = blurredBlock.dataset.englishId || blurredBlock.dataset.ptId;
+        el.chatFeed.querySelector(`[data-english-id="${id}"]`)?.classList.remove('blurred');
+        el.chatFeed.querySelector(`[data-pt-id="${id}"]`)?.classList.remove('blurred');
+        const btn = el.chatFeed.querySelector(`[data-toggle-blur="${id}"]`);
+        if (btn) btn.textContent = '🙈 Ocultar texto';
         return;
       }
 
