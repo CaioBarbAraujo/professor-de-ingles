@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Teacher Alex — Tutor de Inglês (Áudio + Texto)</title>
+  <title>Tutor de Idiomas — Áudio + Texto (EN • ES • ZH • RU • IT)</title>
   <meta name="theme-color" content="#0b1020" />
-  <meta name="description" content="Tutor interativo de inglês com conversação em áudio, correção de pronúncia, exercícios escritos e caderno de progresso." />
+  <meta name="description" content="Tutor interativo de idiomas (Inglês, Espanhol, Chinês, Russo e Italiano) com conversação em áudio, correção de pronúncia, exercícios escritos e caderno de progresso." />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -22,19 +22,28 @@
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header">
         <div class="brand">
-          <div class="brand-avatar">TA</div>
+          <div class="brand-avatar" id="brandAvatar">🇺🇸</div>
           <div>
-            <h1>Teacher Alex</h1>
-            <span class="brand-sub">Áudio + Texto • Inglês Real</span>
+            <h1 id="brandName">Teacher Alex</h1>
+            <span class="brand-sub" id="brandSub">Inglês • Áudio + Texto</span>
           </div>
         </div>
         <button class="icon-btn mobile-only" id="closeSidebarBtn" title="Fechar menu" aria-label="Fechar menu">✕</button>
       </div>
 
+      <!-- Language Switcher -->
+      <div class="lang-switcher" id="langSwitcher" role="tablist" aria-label="Escolher idioma">
+        <button class="lang-pill active" data-lang="en" title="Inglês (Teacher Alex)">🇺🇸<span>EN</span></button>
+        <button class="lang-pill" data-lang="es" title="Espanhol (Profe Mateo)">🇪🇸<span>ES</span></button>
+        <button class="lang-pill" data-lang="zh" title="Chinês Mandarim (Lǎoshī Mei)">🇨🇳<span>ZH</span></button>
+        <button class="lang-pill" data-lang="ru" title="Russo (Uchitel Dmitry)">🇷🇺<span>RU</span></button>
+        <button class="lang-pill" data-lang="it" title="Italiano (Prof. Sofia)">🇮🇹<span>IT</span></button>
+      </div>
+
       <!-- Student Status Card -->
       <div class="status-card">
         <div class="status-row">
-          <span class="status-label">Nível CEFR</span>
+          <span class="status-label" id="levelScaleLabel">Nível CEFR</span>
           <span class="level-badge" id="levelBadge">A definir</span>
         </div>
         <div class="status-stats">
@@ -81,8 +90,8 @@
           <button class="mode-btn" data-mode="vocab">
             <span class="mode-icon">🧠</span>
             <span class="mode-text">
-              <strong>Vocabulário & Phrasal Verbs</strong>
-              <small>5 expressões + prática guiada</small>
+              <strong id="vocabModeTitle">Vocabulário & Expressões</strong>
+              <small>Expressões reais + prática guiada</small>
             </span>
           </button>
           <button class="mode-btn" data-mode="revisao">
@@ -129,10 +138,17 @@
           </div>
         </div>
         <div class="topbar-controls">
-          <button class="pill-toggle active" id="autoPlayToggle" title="Tocar áudio do Teacher Alex automaticamente">
+          <select class="top-lang-select" id="topLangSelect" title="Trocar idioma de estudo" aria-label="Trocar idioma">
+            <option value="en">🇺🇸 Inglês</option>
+            <option value="es">🇪🇸 Espanhol</option>
+            <option value="zh">🇨🇳 Chinês</option>
+            <option value="ru">🇷🇺 Russo</option>
+            <option value="it">🇮🇹 Italiano</option>
+          </select>
+          <button class="pill-toggle active" id="autoPlayToggle" title="Tocar áudio do tutor automaticamente">
             🔊 <span>Auto-áudio</span>
           </button>
-          <button class="pill-toggle" id="listeningModeToggle" title="Esconder texto em inglês para treinar o ouvido primeiro">
+          <button class="pill-toggle" id="listeningModeToggle" title="Esconder texto para treinar o ouvido primeiro">
             🎧 <span>Modo Escuta</span>
           </button>
           <button class="pill-toggle" id="speedToggle" title="Alternar velocidade do áudio (1.0x / 0.8x)">
@@ -231,19 +247,19 @@
         </div>
 
         <div class="form-group">
-          <label for="ttsEngineSelect">Motor de Voz do Teacher Alex</label>
+          <label for="ttsEngineSelect">Motor de Voz do Tutor</label>
           <select id="ttsEngineSelect">
             <option value="browser">Voz do Navegador (Instantânea e Grátis)</option>
-            <option value="gemini">Voz Neural do Gemini (Ultra-natural • TTS)</option>
+            <option value="gemini">Voz Neural do Gemini (Ultra-natural • Ideal p/ Chinês/Russo)</option>
           </select>
           <p class="help-text">
-            Na opção <strong>Voz Neural do Gemini</strong>, o áudio fica super realista (com fallback automático para voz do navegador se atingir cota).
+            Na opção <strong>Voz Neural do Gemini</strong>, todos os 5 idiomas (Inglês, Espanhol, Chinês, Russo e Italiano) têm pronúncia nativa realista — mesmo se o seu Windows/celular não tiver vozes extras instaladas.
           </p>
         </div>
 
         <div class="form-row" id="browserVoiceGroup">
           <div class="form-group">
-            <label for="browserVoiceSelect">Voz em Inglês do Navegador</label>
+            <label for="browserVoiceSelect" id="browserVoiceLabel">Voz do Navegador (Idioma atual)</label>
             <select id="browserVoiceSelect"></select>
           </div>
           <div class="form-group align-end">
@@ -260,7 +276,7 @@
             </select>
           </div>
           <div class="form-group">
-            <label for="geminiVoiceNameSelect">Voz do Teacher Alex</label>
+            <label for="geminiVoiceNameSelect">Voz do Tutor</label>
             <select id="geminiVoiceNameSelect">
               <option value="Puck">Puck (Masculina • Natural/Animada)</option>
               <option value="Charon">Charon (Masculina • Calma)</option>

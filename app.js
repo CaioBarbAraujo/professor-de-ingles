@@ -1,5 +1,5 @@
 /* ============================================================================
-   Teacher Alex — Tutor Interativo de Inglês (Áudio + Texto)
+   Tutor de Idiomas — Áudio + Texto (Inglês, Espanhol, Chinês, Russo, Italiano)
    Zero-build PWA | Gemini Multimodal Audio Input + Neural/Browser TTS
    ============================================================================ */
 
@@ -7,6 +7,89 @@
   'use strict';
 
   const STORAGE_KEY = 'teacher_alex_state_v1';
+
+  const LANGUAGES = {
+    en: {
+      code: 'en',
+      name: 'Inglês',
+      nativeName: 'English',
+      flag: '🇺🇸',
+      tutorName: 'Teacher Alex',
+      bcp47: 'en-US',
+      voicePrefix: 'en',
+      scaleLabel: 'Nível CEFR',
+      vocabTitle: 'Vocabulário & Phrasal Verbs',
+      needsRomanization: false,
+      romanizationLabel: '',
+      ttsPrompt: 'Speak naturally and warmly as an American English tutor',
+      sampleVoiceTest: 'Hey! I am Teacher Alex. Let us practice real everyday English together!',
+      traps: 'make vs do, have vs there is/are, actually vs currently, pretend vs plan, preposições (in/on/at, depend on, listen to, go home).'
+    },
+    es: {
+      code: 'es',
+      name: 'Espanhol',
+      nativeName: 'Español',
+      flag: '🇪🇸',
+      tutorName: 'Profe Mateo',
+      bcp47: 'es-ES',
+      voicePrefix: 'es',
+      scaleLabel: 'Nível CEFR / DELE',
+      vocabTitle: 'Vocabulário & Expressões',
+      needsRomanization: false,
+      romanizationLabel: '',
+      ttsPrompt: 'Speak naturally and warmly as a native Spanish tutor',
+      sampleVoiceTest: '¡Hola! Soy el Profe Mateo. ¡Vamos a practicar español del día a día juntos!',
+      traps: 'portunhol e falsos cognatos (exquisito, embarazada, apellido, oficina, rato, propina, borracha, cena), ser vs estar, lo vs el, muy vs mucho.'
+    },
+    zh: {
+      code: 'zh',
+      name: 'Chinês (Mandarim)',
+      nativeName: '中文',
+      flag: '🇨🇳',
+      tutorName: 'Lǎoshī Mei',
+      bcp47: 'zh-CN',
+      voicePrefix: 'zh',
+      scaleLabel: 'Nível HSK / CEFR',
+      vocabTitle: 'Vocabulário & Caracteres',
+      needsRomanization: true,
+      romanizationLabel: 'Pinyin (leitura com tons)',
+      ttsPrompt: 'Speak clearly and warmly as a native Mandarin Chinese tutor',
+      sampleVoiceTest: '你好！我是梅老师。我们一起练习日常中文吧！',
+      traps: 'os 4 tons do mandarim (mā/má/mǎ/mà), ordem das frases (Sujeito + Tempo + Lugar + Ação), uso de classificadores como 个 (gè), leitura em Pinyin + caracteres simplificados.'
+    },
+    ru: {
+      code: 'ru',
+      name: 'Russo',
+      nativeName: 'Русский',
+      flag: '🇷🇺',
+      tutorName: 'Uchitel Dmitry',
+      bcp47: 'ru-RU',
+      voicePrefix: 'ru',
+      scaleLabel: 'Nível TORFL / CEFR',
+      vocabTitle: 'Vocabulário & Expressões',
+      needsRomanization: true,
+      romanizationLabel: 'Transliteração (como ler)',
+      ttsPrompt: 'Speak clearly and warmly as a native Russian tutor',
+      sampleVoiceTest: 'Привет! Я учитель Дмитрий. Давай вместе практиковать разговорный русский!',
+      traps: 'alfabeto cirílico com guia de leitura latino, sílaba tônica (muda o som do "o" átono para "a"), ausência de artigos (a/the), omissão do verbo "ser" no presente e introdução suave aos casos.'
+    },
+    it: {
+      code: 'it',
+      name: 'Italiano',
+      nativeName: 'Italiano',
+      flag: '🇮🇹',
+      tutorName: 'Prof. Sofia',
+      bcp47: 'it-IT',
+      voicePrefix: 'it',
+      scaleLabel: 'Nível CILS / CEFR',
+      vocabTitle: 'Vocabulário & Expressões',
+      needsRomanization: false,
+      romanizationLabel: '',
+      ttsPrompt: 'Speak naturally and warmly as a native Italian tutor',
+      sampleVoiceTest: 'Ciao! Sono la Prof. Sofia. Pratichiamo insieme l’italiano di tutti i giorni!',
+      traps: 'falsos amigos com português (salire, guardare, sentire, officina, parenti, burro, caldo, pronto), consoantes duplas (pala vs palla) e uso de essere vs avere no passato prossimo.'
+    }
+  };
 
   const ROLEPLAYS = [
     { id: 'cafe', icon: '☕', title: 'Cafeteria & Pedidos', desc: 'Pedir café personalizado, perguntar sobre opções e pagar.' },
@@ -22,13 +105,17 @@
   const RESPONSE_SCHEMA = {
     type: 'OBJECT',
     properties: {
-      spoken_english: {
+      spoken_target: {
         type: 'STRING',
-        description: 'Natural English speech Teacher Alex will say aloud (2-4 sentences). Pure English only, no markdown, no emojis, no Portuguese.'
+        description: 'Natural speech in the TARGET LANGUAGE ONLY that the tutor will say aloud (2-4 short sentences). Pure target language only (no markdown, no emojis, no Portuguese, no Pinyin/romanization mixed inside).'
+      },
+      romanization: {
+        type: 'STRING',
+        description: 'For Mandarin Chinese: full Pinyin with tone marks for spoken_target. For Russian: clear Latin transliteration of spoken_target. For English, Spanish, or Italian: empty string "".'
       },
       portuguese_support: {
         type: 'STRING',
-        description: 'MANDATORY complete, natural Brazilian Portuguese (PT-BR) translation of everything said in spoken_english, with proper Portuguese accents. NEVER leave empty.'
+        description: 'MANDATORY complete, natural Brazilian Portuguese (PT-BR) translation of everything said in spoken_target, with proper Portuguese accents. NEVER leave empty.'
       },
       expected_mode: {
         type: 'STRING',
@@ -37,11 +124,11 @@
       },
       prompt_instruction: {
         type: 'STRING',
-        description: 'Short mission instruction in Portuguese telling the student whether to speak or write next, e.g. "Responda em voz alta contando o que você fez ontem".'
+        description: 'Short mission instruction in Brazilian Portuguese (with proper accents) telling the student whether to speak or write next.'
       },
       user_transcript: {
         type: 'STRING',
-        description: 'When the student sent audio, accurate transcription of what the student spoke in English. Otherwise empty string.'
+        description: 'When the student sent audio, accurate transcription of what the student spoke in the target language. Otherwise empty string.'
       },
       feedback: {
         type: 'OBJECT',
@@ -49,11 +136,15 @@
         properties: {
           what_you_said: {
             type: 'STRING',
-            description: 'The exact phrase or part where the student made a mistake or sounded unnatural (in English).'
+            description: 'The exact phrase or part where the student made a mistake or sounded unnatural (in the target language).'
           },
           more_natural: {
             type: 'STRING',
-            description: 'The corrected, natural English sentence.'
+            description: 'The corrected, natural sentence in the target language.'
+          },
+          more_natural_romanization: {
+            type: 'STRING',
+            description: 'Pinyin (for Chinese) or Latin transliteration (for Russian) of more_natural. Empty string for EN/ES/IT.'
           },
           more_natural_pt: {
             type: 'STRING',
@@ -63,13 +154,13 @@
             type: 'STRING',
             description: 'Clear, beginner-friendly explanation in Brazilian Portuguese (PT-BR) pointing out exactly where the mistake was and why the correction is better.'
           },
-          explanation_en: {
+          explanation_target: {
             type: 'STRING',
-            description: 'Short, simple English version of the same explanation (1 sentence) so the student can compare EN and PT-BR side by side.'
+            description: 'Short, simple explanation (1 sentence) in the TARGET LANGUAGE so the student can compare both languages side by side.'
           },
           pronunciation_tip: {
             type: 'STRING',
-            description: 'When audio was sent, practical pronunciation tip in Portuguese with easy sound hints for Brazilians (mentioning the English word).'
+            description: 'When audio was sent, practical pronunciation tip in Portuguese with easy sound hints for Brazilians.'
           }
         }
       },
@@ -79,7 +170,11 @@
         properties: {
           phrase: {
             type: 'STRING',
-            description: 'Real, natural everyday English expression (no placeholders, no underscores).'
+            description: 'Real, natural everyday expression in the TARGET LANGUAGE (no placeholders, no underscores).'
+          },
+          romanization: {
+            type: 'STRING',
+            description: 'Pinyin (Chinese) or Latin reading guide (Russian) for phrase. Empty string for EN/ES/IT.'
           },
           meaning_pt: {
             type: 'STRING',
@@ -87,7 +182,7 @@
           },
           example: {
             type: 'STRING',
-            description: 'Natural example sentence in English using the expression.'
+            description: 'Natural example sentence in the TARGET LANGUAGE using the expression.'
           },
           example_pt: {
             type: 'STRING',
@@ -98,40 +193,54 @@
       },
       detected_level: {
         type: 'STRING',
-        description: 'Updated CEFR level estimate if clear (A1, A2, B1, B2, C1, C2), otherwise empty string.'
+        description: 'Updated level estimate if clear (A1, A2, B1, B2, C1, C2 or HSK1-HSK6), otherwise empty string.'
       }
     },
-    required: ['spoken_english', 'portuguese_support', 'expected_mode', 'prompt_instruction']
+    required: ['spoken_target', 'portuguese_support', 'expected_mode', 'prompt_instruction']
   };
 
-  const DEFAULT_STATE = {
-    settings: {
-      apiKey: '',
-      demoMode: false,
-      chatModel: 'gemini-2.5-flash',
-      correctionMode: 'balanced',
-      ttsEngine: 'browser',
-      browserVoiceUri: '',
-      geminiTtsModel: 'gemini-2.5-flash-preview-tts',
-      geminiVoiceName: 'Puck',
-      autoPlay: true,
-      listeningMode: false,
-      playbackRate: 1.0
-    },
-    profile: {
-      level: 'A definir',
-      voiceTurns: 0,
-      textTurns: 0,
-      vocab: [],
-      mistakes: []
-    },
-    currentMode: 'conversa',
-    sessionTitle: 'Aula com Teacher Alex',
-    activeTab: 'vocab',
-    expectedMode: 'either',
-    messages: [],
-    apiHistory: []
-  };
+  function createEmptyLangData(langCode) {
+    const lang = LANGUAGES[langCode] || LANGUAGES.en;
+    return {
+      profile: {
+        level: 'A definir',
+        voiceTurns: 0,
+        textTurns: 0,
+        vocab: [],
+        mistakes: []
+      },
+      currentMode: 'conversa',
+      sessionTitle: `Aula com ${lang.tutorName}`,
+      expectedMode: 'either',
+      messages: [],
+      apiHistory: []
+    };
+  }
+
+  function createDefaultState() {
+    const languages = {};
+    Object.keys(LANGUAGES).forEach((k) => {
+      languages[k] = createEmptyLangData(k);
+    });
+    return {
+      activeLang: 'en',
+      activeTab: 'vocab',
+      settings: {
+        apiKey: '',
+        demoMode: false,
+        chatModel: 'gemini-2.5-flash',
+        correctionMode: 'balanced',
+        ttsEngine: 'browser',
+        browserVoiceByLang: {},
+        geminiTtsModel: 'gemini-2.5-flash-preview-tts',
+        geminiVoiceName: 'Puck',
+        autoPlay: true,
+        listeningMode: false,
+        playbackRate: 1.0
+      },
+      languages
+    };
+  }
 
   let state = loadState();
   let isBusy = false;
@@ -139,7 +248,7 @@
   let lastFailedRequest = null;
   let activeAudio = null;
   let activePlayBtn = null;
-  const ttsCache = new Map(); // msgId -> objectUrl
+  const ttsCache = new Map();
 
   // Recording state
   let mediaRecorder = null;
@@ -154,8 +263,8 @@
   let liveTranscriptText = '';
   let recCancelled = false;
 
-  // Demo counter
-  let demoStep = 0;
+  // Demo step counter per language
+  const demoSteps = { en: 0, es: 0, zh: 0, ru: 0, it: 0 };
 
   // DOM References
   const $ = (id) => document.getElementById(id);
@@ -164,6 +273,13 @@
     sidebarBackdrop: $('sidebarBackdrop'),
     menuBtn: $('menuBtn'),
     closeSidebarBtn: $('closeSidebarBtn'),
+    brandAvatar: $('brandAvatar'),
+    brandName: $('brandName'),
+    brandSub: $('brandSub'),
+    langSwitcher: $('langSwitcher'),
+    topLangSelect: $('topLangSelect'),
+    levelScaleLabel: $('levelScaleLabel'),
+    vocabModeTitle: $('vocabModeTitle'),
     levelBadge: $('levelBadge'),
     statVoice: $('statVoice'),
     statText: $('statText'),
@@ -202,6 +318,7 @@
     correctionModeSelect: $('correctionModeSelect'),
     ttsEngineSelect: $('ttsEngineSelect'),
     browserVoiceGroup: $('browserVoiceGroup'),
+    browserVoiceLabel: $('browserVoiceLabel'),
     browserVoiceSelect: $('browserVoiceSelect'),
     testVoiceBtn: $('testVoiceBtn'),
     geminiVoiceGroup: $('geminiVoiceGroup'),
@@ -216,34 +333,100 @@
   };
 
   /* ==========================================================================
-     State Persistence
+     Active Language Helpers
+     ========================================================================== */
+  function getLang() {
+    return LANGUAGES[state.activeLang] || LANGUAGES.en;
+  }
+
+  function getLangData() {
+    const code = getLang().code;
+    if (!state.languages[code]) {
+      state.languages[code] = createEmptyLangData(code);
+    }
+    return state.languages[code];
+  }
+
+  /* ==========================================================================
+     State Persistence + Automatic v1 -> Multi-Language Migration
      ========================================================================== */
   function loadState() {
+    const fresh = createDefaultState();
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return structuredClone(DEFAULT_STATE);
+      if (!raw) return fresh;
       const parsed = JSON.parse(raw);
+
+      // Migrate legacy single-language (English) format seamlessly
+      if (!parsed.languages) {
+        const migrated = createDefaultState();
+        migrated.settings = {
+          ...migrated.settings,
+          ...(parsed.settings || {}),
+          browserVoiceByLang: {
+            en: parsed.settings?.browserVoiceUri || ''
+          }
+        };
+        migrated.activeTab = parsed.activeTab || 'vocab';
+        migrated.languages.en = {
+          ...createEmptyLangData('en'),
+          profile: { ...createEmptyLangData('en').profile, ...(parsed.profile || {}) },
+          currentMode: parsed.currentMode || 'conversa',
+          sessionTitle: parsed.sessionTitle || 'Aula com Teacher Alex',
+          expectedMode: parsed.expectedMode || 'either',
+          messages: parsed.messages || [],
+          apiHistory: parsed.apiHistory || []
+        };
+        return migrated;
+      }
+
+      const mergedLanguages = {};
+      Object.keys(LANGUAGES).forEach((k) => {
+        const base = createEmptyLangData(k);
+        const saved = parsed.languages?.[k] || {};
+        mergedLanguages[k] = {
+          ...base,
+          ...saved,
+          profile: { ...base.profile, ...(saved.profile || {}) }
+        };
+      });
+
       return {
-        ...structuredClone(DEFAULT_STATE),
-        ...parsed,
-        settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) },
-        profile: { ...DEFAULT_STATE.profile, ...(parsed.profile || {}) }
+        ...fresh,
+        activeLang: LANGUAGES[parsed.activeLang] ? parsed.activeLang : 'en',
+        activeTab: parsed.activeTab || 'vocab',
+        settings: {
+          ...fresh.settings,
+          ...(parsed.settings || {}),
+          browserVoiceByLang: { ...(parsed.settings?.browserVoiceByLang || {}) }
+        },
+        languages: mergedLanguages
       };
     } catch {
-      return structuredClone(DEFAULT_STATE);
+      return fresh;
     }
   }
 
   function saveState() {
     try {
+      const cleanLangs = {};
+      Object.keys(LANGUAGES).forEach((k) => {
+        const ld = state.languages[k] || createEmptyLangData(k);
+        cleanLangs[k] = {
+          ...ld,
+          messages: (ld.messages || []).slice(-50).map((m) => {
+            const copy = { ...m };
+            delete copy.audioUrl;
+            return copy;
+          }),
+          apiHistory: (ld.apiHistory || []).slice(-22)
+        };
+      });
       const serializable = {
-        ...state,
-        messages: state.messages.slice(-60).map((m) => {
-          const copy = { ...m };
-          delete copy.audioUrl; // don't persist ephemeral blob URLs
-          return copy;
-        }),
-        apiHistory: state.apiHistory.slice(-24)
+        activeLang: state.activeLang,
+        activeTab: state.activeTab,
+        settings: state.settings,
+        languages: cleanLangs
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
     } catch (err) {
@@ -252,15 +435,37 @@
   }
 
   /* ==========================================================================
-     System Instruction Builder
+     Language Switching
+     ========================================================================== */
+  function switchLanguage(langCode) {
+    if (!LANGUAGES[langCode] || langCode === state.activeLang) return;
+    if (activeAbortController) activeAbortController.abort();
+    stopAllAudio();
+    lastFailedRequest = null;
+
+    state.activeLang = langCode;
+    saveState();
+    populateBrowserVoices();
+    renderAll();
+    scrollToBottom();
+    closeMobileSidebar();
+
+    const lang = getLang();
+    showToast(`${lang.flag} Idioma alterado para ${lang.name} (${lang.tutorName})!`);
+  }
+
+  /* ==========================================================================
+     System Instruction Builder (Multi-Language)
      ========================================================================== */
   function buildSystemInstruction() {
-    const level = state.profile.level || 'A definir';
+    const lang = getLang();
+    const ld = getLangData();
+    const level = ld.profile.level || 'A definir';
     const corr = state.settings.correctionMode;
-    const recentMistakes = state.profile.mistakes.slice(0, 6)
+    const recentMistakes = ld.profile.mistakes.slice(0, 6)
       .map((m) => `- "${m.wrong}" -> "${m.right}" (${m.why || ''})`)
       .join('\n');
-    const savedVocab = state.profile.vocab.slice(0, 8)
+    const savedVocab = ld.profile.vocab.slice(0, 8)
       .map((v) => v.phrase)
       .join(', ');
 
@@ -268,40 +473,45 @@
       ? 'Corrija detalhadamente qualquer erro de gramática, escolha de palavras, naturalidade e pronúncia em todas as respostas.'
       : corr === 'fluid'
         ? 'Priorize fluidez máxima: só preencha o campo feedback se houver um erro que realmente prejudique o entendimento.'
-        : 'Dê feedback gentil e objetivo sempre que houver um erro real ou uma forma bem mais natural de falar em inglês.';
+        : `Dê feedback gentil e objetivo sempre que houver um erro real ou uma forma bem mais natural de falar em ${lang.name}.`;
 
-    return `Você é Teacher Alex, um professor particular de inglês americano amigável, prático e encorajador, especializado em conversação real do dia a dia para falantes nativos de português brasileiro (PT-BR).
+    const romanizationRule = lang.needsRomanization
+      ? `- ROMANIZAÇÃO OBRIGATÓRIA (${lang.romanizationLabel}): como estamos estudando ${lang.name}, preencha SEMPRE "romanization" com o guia completo de leitura de "spoken_target" (${lang.code === 'zh' ? 'Pinyin com marcas de tom, ex.: Nǐ hǎo!' : 'transliteração latina simples, ex.: Privyet!'}). Também preencha "feedback.more_natural_romanization" e "expression.romanization" sempre que esses blocos existirem. Em "spoken_target", escreva APENAS na escrita nativa (${lang.code === 'zh' ? 'caracteres chineses simplificados' : 'alfabeto cirílico'}), sem colocar transliteração entre parênteses para o áudio sair perfeito.`
+      : `- Deixe "romanization", "feedback.more_natural_romanization" e "expression.romanization" vazios ("").`;
 
-PERFIL ATUAL DO ALUNO:
-- Nível CEFR atual: ${level}
-- Modo de aula atual: ${state.currentMode}
+    return `Você é ${lang.tutorName}, um(a) professor(a) particular nativo(a) de ${lang.name} (${lang.nativeName}) amigável, prático(a) e encorajador(a), especializado(a) em conversação real do dia a dia para falantes nativos de português brasileiro (PT-BR).
+
+PERFIL ATUAL DO ALUNO EM ${lang.name.toUpperCase()}:
+- Idioma alvo: ${lang.name} (${lang.nativeName} — código ${lang.bcp47})
+- Nível atual (${lang.scaleLabel}): ${level}
+- Modo de aula atual: ${ld.currentMode}
 - Vocabulário já salvo: ${savedVocab || 'nenhum ainda'}
 - Erros recorrentes anteriores:
 ${recentMistakes || '- nenhum registrado ainda'}
 
 DINÂMICA OBRIGATÓRIA DE ÁUDIO + ESCRITA:
-- Você fala em voz alta o conteúdo de "spoken_english". Portanto, "spoken_english" deve ser 100% EM INGLÊS NATURAL, limpo, sem emojis, sem asteriscos de markdown e sem português (2 a 4 frases curtas e envolventes, sempre terminando com 1 pergunta ou micro-desafio claro).
-- ALTERNE ativamente o campo "expected_mode" entre "voice" (pedir para o aluno responder falando no microfone) e "text" (pedir para o aluno responder escrevendo para treinar grafia e estrutura). Exemplo: se o aluno acabou de escrever, no próximo turno peça uma resposta na VOZ ("voice"); se acabou de falar, alterne entre mais 1 turno na voz ou 1 desafio curto de escrita ("text")!
-- No campo "portuguese_support" (OBRIGATÓRIO EM TODAS AS RESPOSTAS): escreva SEMPRE a tradução completa e natural em português brasileiro (com acentuação correta) de TUDO o que você disse em "spoken_english". Nunca deixe esse campo vazio, em nenhum nível, para que o aluno consiga ler em inglês e conferir em português na hora.
+- Você fala em voz alta o conteúdo de "spoken_target". Portanto, "spoken_target" deve ser 100% EM ${lang.name.toUpperCase()} NATURAL, limpo, sem emojis, sem asteriscos de markdown e sem português (2 a 4 frases curtas e envolventes, sempre terminando com 1 pergunta ou micro-desafio claro).
+${romanizationRule}
+- ALTERNE ativamente o campo "expected_mode" entre "voice" (pedir para o aluno responder falando no microfone) e "text" (pedir para o aluno responder escrevendo). Exemplo: se o aluno acabou de escrever, no próximo turno peça uma resposta na VOZ ("voice"); se acabou de falar, alterne entre mais 1 turno na voz ou 1 desafio curto de escrita ("text")! ${lang.needsRomanization ? `(No modo escrita em ${lang.name}, aceite que iniciantes escrevam em ${lang.code === 'zh' ? 'Pinyin ou caracteres' : 'transliteração latina ou cirílico'} e ensine gentilmente a escrita nativa!)` : ''}
+- No campo "portuguese_support" (OBRIGATÓRIO EM TODAS AS RESPOSTAS): escreva SEMPRE a tradução completa e natural em português brasileiro (com acentuação correta) de TUDO o que você disse em "spoken_target". Nunca deixe esse campo vazio.
 - No campo "prompt_instruction", escreva uma instrução curta em português brasileiro (com acentuação correta, 1 linha) deixando claro se ele deve falar ou escrever agora.
-- No campo "expression" (quando incluir uma expressão do momento): use apenas expressões reais e naturais em inglês (nunca use underscores ou palavras como placeholder), preenchendo SEMPRE "phrase", "meaning_pt", "example" e "example_pt" (tradução do exemplo em PT-BR).
+- No campo "expression" (quando incluir uma expressão do momento): use apenas expressões reais e naturais em ${lang.name} (nunca use underscores ou palavras como placeholder), preenchendo SEMPRE "phrase", "meaning_pt", "example" e "example_pt".
 
 QUANDO O ALUNO ENVIAR UM ÁUDIO DE VOZ:
-- Ouça atentamente o áudio enviado.
+- Ouça atentamente o áudio enviado em ${lang.name}.
 - Preencha "user_transcript" com a transcrição fiel do que ele falou.
-- Se notar qualquer deslize de pronúncia, entonação ou ritmo, dê 1 dica prática e encorajadora em português no campo "feedback.pronunciation_tip" (ex.: som do "th", final "-ed", sílaba tônica), citando a palavra em inglês.
+- Se notar qualquer deslize de pronúncia, entonação ou ritmo, dê 1 dica prática e encorajadora em português no campo "feedback.pronunciation_tip".
 
-REGRAS DE CORREÇÃO (SEMPRE BILÍNGUE — INGLÊS + PORTUGUÊS):
+REGRAS DE CORREÇÃO (SEMPRE BILÍNGUE — ${lang.name.toUpperCase()} + PORTUGUÊS):
 - ${corrRule}
-- REGRA OBRIGATÓRIA DE CLAREZA: sempre que preencher "feedback", preencha TODOS estes campos de forma bilíngue para que quem ainda não lê bem em inglês entenda 100% onde errou:
-  1. "what_you_said": trecho exato que o aluno falou/escreveu em inglês.
-  2. "more_natural": frase corrigida e natural em inglês.
+- REGRA OBRIGATÓRIA DE CLAREZA: sempre que preencher "feedback", preencha TODOS estes campos de forma bilíngue para que quem ainda não lê bem em ${lang.name} entenda 100% onde errou:
+  1. "what_you_said": trecho exato que o aluno falou/escreveu.
+  2. "more_natural": frase corrigida e natural em ${lang.name}.
   3. "more_natural_pt": tradução natural em português (PT-BR) da frase corrigida.
   4. "explanation_pt": explicação direta, simples e didática em português (PT-BR) mostrando exatamente onde estava o erro e como acertar.
-  5. "explanation_en": a mesma explicação curta em inglês simples (1 frase) para o aluno comparar os dois idiomas.
-- Fique atento a armadilhas clássicas de brasileiros: make vs do, have vs there is/are, actually vs currently, pretend vs plan, preposições (in/on/at, depend on, listen to, go home).
-- Quando fizer sentido (sem exagerar), inclua 1 expressão natural do dia a dia em "expression".
-- No Teste de Nivelamento (modo "nivel"): conduza 5 turnos progressivos (1 pergunta por turno, misturando fala e escrita). No 5º turno, dê o veredito CEFR em "detected_level", pontos fortes, 3 prioridades e plano de 4 semanas.
+  5. "explanation_target": a mesma explicação curta em ${lang.name} simples (1 frase) para o aluno comparar os dois idiomas.
+- Fique atento a armadilhas clássicas de brasileiros aprendendo ${lang.name}: ${lang.traps}
+- No Teste de Nivelamento (modo "nivel"): conduza 5 turnos progressivos (1 pergunta por turno, misturando fala e escrita, começando bem acessível para iniciantes). No 5º turno, dê o veredito em "detected_level", pontos fortes, 3 prioridades e plano de 4 semanas.
 
 FORMATO DE SAÍDA:
 Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
@@ -314,9 +524,10 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
     const apiKey = state.settings.apiKey.trim();
     const model = state.settings.chatModel || 'gemini-2.5-flash';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const ld = getLangData();
 
     const contents = [
-      ...state.apiHistory,
+      ...ld.apiHistory,
       { role: 'user', parts: userParts }
     ];
 
@@ -378,12 +589,11 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
 
     const parsed = safeParseJson(rawText);
 
-    // Save lightweight text turn to conversation history (avoid re-uploading old audio blobs)
     const cleanUserText = parsed.user_transcript
       ? `[Aluno respondeu por VOZ]: "${parsed.user_transcript}"`
       : historySummaryText;
 
-    state.apiHistory.push(
+    ld.apiHistory.push(
       { role: 'user', parts: [{ text: cleanUserText }] },
       { role: 'model', parts: [{ text: JSON.stringify(parsed) }] }
     );
@@ -400,10 +610,10 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         try { return JSON.parse(match[0]); } catch { /* fallthrough */ }
       }
       return {
-        spoken_english: raw.replace(/[*_`#]/g, '').trim(),
+        spoken_target: raw.replace(/[*_`#]/g, '').trim(),
         portuguese_support: '',
         expected_mode: 'either',
-        prompt_instruction: 'Responda por voz ou texto em inglês!'
+        prompt_instruction: `Responda por voz ou texto em ${getLang().name}!`
       };
     }
   }
@@ -465,7 +675,7 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
   }
 
   /* ==========================================================================
-     Audio Playback Engine (Browser Web Speech + Gemini Neural TTS)
+     Audio Playback Engine (Browser Web Speech + Gemini Neural TTS per Language)
      ========================================================================== */
   function stopAllAudio() {
     if (window.speechSynthesis) {
@@ -486,13 +696,13 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
   async function speakText(text, msgId = null, btnEl = null, customRate = null) {
     if (!text) return;
 
-    // Toggle off if clicking the same active play button
     if (btnEl && btnEl === activePlayBtn) {
       stopAllAudio();
       return;
     }
 
     stopAllAudio();
+    const lang = getLang();
     const rate = customRate || state.settings.playbackRate || 1.0;
 
     if (btnEl) {
@@ -508,10 +718,10 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
 
     if (useGeminiTts) {
       try {
-        const cacheKey = `${msgId || text.slice(0, 40)}_${state.settings.geminiVoiceName}`;
+        const cacheKey = `${lang.code}_${msgId || text.slice(0, 40)}_${state.settings.geminiVoiceName}`;
         let audioUrl = ttsCache.get(cacheKey);
         if (!audioUrl) {
-          audioUrl = await fetchGeminiTtsAudioUrl(text);
+          audioUrl = await fetchGeminiTtsAudioUrl(text, lang);
           ttsCache.set(cacheKey, audioUrl);
         }
         const audio = new Audio(audioUrl);
@@ -521,7 +731,7 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         audio.onended = () => stopAllAudio();
         audio.onerror = () => {
           stopAllAudio();
-          speakWithBrowser(text, btnEl, rate);
+          speakWithBrowser(text, btnEl, rate, lang);
         };
         await audio.play();
         return;
@@ -531,24 +741,30 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       }
     }
 
-    speakWithBrowser(text, btnEl, rate);
+    speakWithBrowser(text, btnEl, rate, lang);
   }
 
-  function speakWithBrowser(text, btnEl, rate) {
+  function speakWithBrowser(text, btnEl, rate, lang = getLang()) {
     if (!('speechSynthesis' in window)) {
       showToast('Seu navegador não suporta síntese de voz.');
       stopAllAudio();
       return;
     }
     const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'en-US';
+    utter.lang = lang.bcp47;
     utter.rate = rate;
 
     const voices = window.speechSynthesis.getVoices();
+    const savedUri = state.settings.browserVoiceByLang?.[lang.code];
     const chosen =
-      voices.find((v) => v.voiceURI === state.settings.browserVoiceUri) ||
-      pickBestEnglishVoice(voices);
-    if (chosen) utter.voice = chosen;
+      voices.find((v) => v.voiceURI === savedUri) ||
+      pickBestVoiceForLang(voices, lang);
+
+    if (chosen) {
+      utter.voice = chosen;
+    } else if (voices.length > 0) {
+      showToast(`Sem voz local para ${lang.name} neste navegador — dica: ative "Voz Neural do Gemini" em ⚙️ Config!`);
+    }
 
     if (btnEl) {
       activePlayBtn = btnEl;
@@ -561,27 +777,36 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
     window.speechSynthesis.speak(utter);
   }
 
-  async function fetchGeminiTtsAudioUrl(text) {
+  async function fetchGeminiTtsAudioUrl(text, lang) {
     const apiKey = state.settings.apiKey.trim();
     const model = state.settings.geminiTtsModel || 'gemini-2.5-flash-preview-tts';
     const voiceName = state.settings.geminiVoiceName || 'Puck';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: `Speak naturally and warmly as an American English tutor: ${text}` }] }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName }
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 18000);
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `${lang.ttsPrompt}: ${text}` }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              languageCode: lang.bcp47,
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName }
+              }
             }
           }
-        }
-      })
-    });
+        })
+      });
+    } finally {
+      clearTimeout(t);
+    }
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error?.message || `TTS HTTP ${res.status}`);
@@ -623,7 +848,7 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
     writeStr(8, 'WAVE');
     writeStr(12, 'fmt ');
     view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true); // PCM
+    view.setUint16(20, 1, true);
     view.setUint16(22, numChannels, true);
     view.setUint32(24, sampleRate, true);
     view.setUint32(28, sampleRate * numChannels * 2, true);
@@ -635,37 +860,49 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
     return new Uint8Array(buffer);
   }
 
-  function pickBestEnglishVoice(voices) {
-    const en = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+  function pickBestVoiceForLang(voices, lang) {
+    const prefix = lang.voicePrefix.toLowerCase();
+    const matching = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
+    if (!matching.length) return null;
+    const exactBcp = lang.bcp47.toLowerCase();
     return (
-      en.find((v) => /google us english/i.test(v.name)) ||
-      en.find((v) => /natural|online/i.test(v.name) && /en-us/i.test(v.lang)) ||
-      en.find((v) => /en-us/i.test(v.lang)) ||
-      en[0] ||
-      null
+      matching.find((v) => /google/i.test(v.name) && v.lang.toLowerCase() === exactBcp) ||
+      matching.find((v) => /natural|online/i.test(v.name) && v.lang.toLowerCase() === exactBcp) ||
+      matching.find((v) => v.lang.toLowerCase() === exactBcp) ||
+      matching.find((v) => /google|natural|online/i.test(v.name)) ||
+      matching[0]
     );
   }
 
   function populateBrowserVoices() {
     if (!('speechSynthesis' in window)) return;
-    const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('en'));
-    if (!voices.length) return;
+    const lang = getLang();
+    if (el.browserVoiceLabel) {
+      el.browserVoiceLabel.textContent = `Voz em ${lang.name} do Navegador`;
+    }
+    const allVoices = window.speechSynthesis.getVoices();
+    const voices = allVoices.filter((v) => v.lang.toLowerCase().startsWith(lang.voicePrefix));
+    if (!voices.length) {
+      el.browserVoiceSelect.innerHTML = `<option value="">(Nenhuma voz local p/ ${escapeHtml(lang.name)} — use Voz Neural do Gemini!)</option>`;
+      return;
+    }
     el.browserVoiceSelect.innerHTML = voices
       .map((v) => `<option value="${escapeHtml(v.voiceURI)}">${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`)
       .join('');
-    if (state.settings.browserVoiceUri && voices.some((v) => v.voiceURI === state.settings.browserVoiceUri)) {
-      el.browserVoiceSelect.value = state.settings.browserVoiceUri;
+    const savedUri = state.settings.browserVoiceByLang?.[lang.code];
+    if (savedUri && voices.some((v) => v.voiceURI === savedUri)) {
+      el.browserVoiceSelect.value = savedUri;
     } else {
-      const best = pickBestEnglishVoice(voices);
+      const best = pickBestVoiceForLang(allVoices, lang);
       if (best) {
-        state.settings.browserVoiceUri = best.voiceURI;
+        state.settings.browserVoiceByLang[lang.code] = best.voiceURI;
         el.browserVoiceSelect.value = best.voiceURI;
       }
     }
   }
 
   /* ==========================================================================
-     Voice Recording (Real Audio to Gemini + Live Visualizer + Optional STT Preview)
+     Voice Recording (Real Audio to Gemini + Live Visualizer + Language-Aware STT)
      ========================================================================== */
   async function startRecording() {
     if (isBusy) return;
@@ -675,10 +912,11 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
     recCancelled = false;
     liveTranscriptText = '';
     audioChunks = [];
+    const lang = getLang();
 
     try {
       mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (err) {
+    } catch {
       showToast('Permita o acesso ao microfone no navegador para responder por voz.');
       return;
     }
@@ -693,10 +931,9 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
     mediaRecorder.onstop = handleRecordingStop;
     mediaRecorder.start(200);
 
-    // Visual UI
     el.composerBar.classList.add('hidden');
     el.recordingBar.classList.remove('hidden');
-    el.recLivePreview.textContent = 'Ouvindo você falar em inglês...';
+    el.recLivePreview.textContent = `Ouvindo você falar em ${lang.name}...`;
 
     recStartTime = Date.now();
     el.recTimer.textContent = '00:00';
@@ -707,7 +944,6 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       el.recTimer.textContent = `${mm}:${ss}`;
     }, 250);
 
-    // Real audio visualizer
     try {
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       const src = audioCtx.createMediaStreamSource(mediaStream);
@@ -728,12 +964,11 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       draw();
     } catch { /* ignore visualizer errors */ }
 
-    // Optional live browser SpeechRecognition preview
     try {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (SR) {
         liveRecognition = new SR();
-        liveRecognition.lang = 'en-US';
+        liveRecognition.lang = lang.bcp47;
         liveRecognition.continuous = true;
         liveRecognition.interimResults = true;
         liveRecognition.onresult = (e) => {
@@ -824,40 +1059,47 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
 
   async function startMode(mode, customPrompt = null) {
     if (!ensureConfigured()) return;
+    if (activeAbortController) activeAbortController.abort();
     closeMobileSidebar();
 
-    state.currentMode = mode;
+    const lang = getLang();
+    const ld = getLangData();
+    ld.currentMode = mode;
     const titles = {
-      nivel: '🎯 Teste de Nivelamento (Voz + Escrita)',
-      conversa: '💬 Conversa do Dia a Dia',
-      roleplay: `🎭 Roleplay: ${customPrompt || 'Prático'}`,
-      vocab: '🧠 Vocabulário & Phrasal Verbs',
-      revisao: '🔄 Revisão Inteligente'
+      nivel: `🎯 Nivelamento em ${lang.name}`,
+      conversa: `💬 Conversa em ${lang.name}`,
+      roleplay: `🎭 Roleplay (${lang.name}): ${customPrompt || 'Prático'}`,
+      vocab: `🧠 Vocabulário em ${lang.name}`,
+      revisao: `🔄 Revisão em ${lang.name}`
     };
-    state.sessionTitle = titles[mode] || 'Aula com Teacher Alex';
-    state.messages = [];
-    state.apiHistory = [];
-    demoStep = 0;
+    ld.sessionTitle = titles[mode] || `Aula com ${lang.tutorName}`;
+    ld.messages = [];
+    ld.apiHistory = [];
+    demoSteps[lang.code] = 0;
+    lastFailedRequest = null;
+    saveState();
     renderAll();
 
     const starters = {
-      nivel: 'Inicie o Teste de Nivelamento Interativo agora (Etapa 1 de 5). Cumprimente o aluno de forma acolhedora e faça a primeira pergunta simples pedindo para ele responder na VOZ ("expected_mode": "voice").',
-      conversa: 'Inicie uma conversa natural do dia a dia comigo em inglês (small talk / rotina / hobbies). Comece pedindo para eu responder na VOZ ("expected_mode": "voice").',
-      roleplay: `Inicie um roleplay realista sobre o cenário: "${customPrompt}". Assuma imediatamente o papel do interlocutor em inglês e peça para o aluno responder na VOZ ("expected_mode": "voice").`,
-      vocab: 'Apresente 1 expressão muito usada no dia a dia em inglês (phrasal verb ou idiom), explique o uso e peça para o aluno ESCREVER ("expected_mode": "text") uma frase própria usando ela.',
-      revisao: 'Crie a pergunta 1 de um mini-quiz conversacional revisando os erros anteriores e expressões salvas do aluno (ou armadilhas clássicas de brasileiros caso ainda não haja histórico). Peça a resposta na VOZ ou ESCRITA.'
+      nivel: `Inicie o Teste de Nivelamento Interativo de ${lang.name} agora (Turno 1 de 5). Cumprimente o aluno de forma acolhedora em ${lang.name} e faça uma primeira pergunta bem acessível pedindo para ele responder na VOZ ("expected_mode": "voice").`,
+      conversa: `Inicie uma conversa natural do dia a dia comigo em ${lang.name} (small talk / rotina / hobbies). Comece pedindo para eu responder na VOZ ("expected_mode": "voice").`,
+      roleplay: `Inicie um roleplay realista em ${lang.name} sobre o cenário: "${customPrompt}". Assuma imediatamente o papel do interlocutor em ${lang.name} e peça para o aluno responder na VOZ ("expected_mode": "voice").`,
+      vocab: `Apresente 1 expressão muito usada no dia a dia em ${lang.name}, explique o uso e peça para o aluno ESCREVER ("expected_mode": "text") uma frase própria usando ela.`,
+      revisao: `Crie a pergunta 1 de um mini-quiz conversacional em ${lang.name} revisando os erros anteriores e expressões salvas do aluno (ou armadilhas clássicas de brasileiros aprendendo ${lang.name} caso ainda não haja histórico). Peça a resposta na VOZ ou ESCRITA.`
     };
 
     const hiddenPrompt = starters[mode] || starters.conversa;
-    await requestAssistantTurn([{ text: hiddenPrompt }], `[Início do modo: ${state.sessionTitle}]`);
+    await requestAssistantTurn([{ text: hiddenPrompt }], `[Início do modo: ${ld.sessionTitle}]`);
   }
 
   async function sendUserTurn({ mode, text, audioUrl, audioBase64, audioMime }) {
     if (isBusy) return;
     if (!ensureConfigured()) return;
 
+    const lang = getLang();
+    const ld = getLangData();
     const cleanText = text.trim();
-    const lastMsg = state.messages[state.messages.length - 1];
+    const lastMsg = ld.messages[ld.messages.length - 1];
     if (
       lastMsg &&
       lastMsg.role === 'user' &&
@@ -875,10 +1117,10 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       audioUrl: audioUrl || null,
       timestamp: Date.now()
     };
-    state.messages.push(userMsg);
+    ld.messages.push(userMsg);
 
-    if (mode === 'voice') state.profile.voiceTurns += 1;
-    else state.profile.textTurns += 1;
+    if (mode === 'voice') ld.profile.voiceTurns += 1;
+    else ld.profile.textTurns += 1;
 
     saveState();
     renderAll();
@@ -890,19 +1132,21 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       parts = [
         { inlineData: { mimeType: audioMime, data: audioBase64 } },
         {
-          text: `O aluno respondeu por VOZ (áudio anexado). Transcreva exatamente o que ele disse em "user_transcript", avalie pronúncia + gramática/naturalidade, e continue a aula alternando para a próxima missão.${text && !text.startsWith('(') ? ` (Dica de transcrição preliminar do navegador: "${text}")` : ''}`
+          text: `O aluno respondeu por VOZ em ${lang.name} (áudio anexado). Transcreva exatamente o que ele disse em "user_transcript", avalie pronúncia + gramática/naturalidade de forma bilíngue (${lang.name} + PT-BR), e continue a aula alternando para a próxima missão.${cleanText && !cleanText.startsWith('(') ? ` (Dica de transcrição preliminar do navegador: "${cleanText}")` : ''}`
         }
       ];
-      summaryText = `[Aluno respondeu por VOZ]: ${text}`;
+      summaryText = `[Aluno respondeu por VOZ em ${lang.name}]: ${cleanText}`;
     } else {
-      parts = [{ text: `[Aluno respondeu ESCREVENDO]: ${text}` }];
-      summaryText = text;
+      parts = [{ text: `[Aluno respondeu ESCREVENDO em ${lang.name}]: ${cleanText}` }];
+      summaryText = cleanText;
     }
 
     await requestAssistantTurn(parts, summaryText);
   }
 
   async function requestAssistantTurn(userParts, summaryText) {
+    const requestLangCode = state.activeLang;
+    const ld = getLangData();
     isBusy = true;
     setComposerDisabled(true);
     const typingNode = appendTypingIndicator();
@@ -910,30 +1154,31 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
 
     try {
       const structured = state.settings.demoMode
-        ? await getDemoResponse(summaryText)
+        ? await getDemoResponse(summaryText, requestLangCode)
         : await callGeminiChat(userParts, summaryText);
 
       typingNode.remove();
+      if (state.activeLang !== requestLangCode) return;
 
-      // Apply detected CEFR level & auto-collect mistakes
-      if (structured.detected_level && /^(A1|A2|B1|B2|C1|C2)$/i.test(structured.detected_level.trim())) {
-        state.profile.level = structured.detected_level.trim().toUpperCase();
+      if (structured.detected_level && /^(A1|A2|B1|B2|C1|C2|HSK\s?[1-6])$/i.test(structured.detected_level.trim())) {
+        ld.profile.level = structured.detected_level.trim().toUpperCase();
       }
       if (structured.feedback?.what_you_said && structured.feedback?.more_natural) {
-        const exists = state.profile.mistakes.some(
+        const exists = ld.profile.mistakes.some(
           (m) => m.wrong.toLowerCase() === structured.feedback.what_you_said.toLowerCase()
         );
         if (!exists) {
-          state.profile.mistakes.unshift({
+          ld.profile.mistakes.unshift({
             wrong: structured.feedback.what_you_said,
             right: structured.feedback.more_natural,
+            rightRom: structured.feedback.more_natural_romanization || '',
             rightPt: structured.feedback.more_natural_pt || '',
             why: structured.feedback.explanation_pt || '',
-            whyEn: structured.feedback.explanation_en || '',
+            whyTarget: structured.feedback.explanation_target || structured.feedback.explanation_en || '',
             pron: structured.feedback.pronunciation_tip || '',
             addedAt: new Date().toISOString()
           });
-          state.profile.mistakes = state.profile.mistakes.slice(0, 40);
+          ld.profile.mistakes = ld.profile.mistakes.slice(0, 40);
         }
       }
 
@@ -944,32 +1189,31 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         timestamp: Date.now()
       };
       lastFailedRequest = null;
-      state.messages.push(assistantMsg);
-      state.expectedMode = structured.expected_mode || 'either';
+      ld.messages.push(assistantMsg);
+      ld.expectedMode = structured.expected_mode || 'either';
       saveState();
       renderAll();
       scrollToBottom();
 
-      // Auto-play Teacher Alex audio
-      if (state.settings.autoPlay && structured.spoken_english) {
+      const spoken = structured.spoken_target || structured.spoken_english;
+      if (state.settings.autoPlay && spoken) {
         const playBtn = el.chatFeed.querySelector(`[data-play-id="${assistantMsg.id}"]`);
-        speakText(structured.spoken_english, assistantMsg.id, playBtn);
+        speakText(spoken, assistantMsg.id, playBtn);
       }
     } catch (err) {
       typingNode.remove();
+      if (state.activeLang !== requestLangCode) return;
       lastFailedRequest = { userParts, summaryText };
       const isCancelled = err?.message === 'Requisição cancelada.';
       showToast(isCancelled ? 'Carregamento cancelado.' : `Erro na API: ${err.message}`);
-      state.messages.push({
+      ld.messages.push({
         id: `err_${Date.now()}`,
         role: 'assistant',
         isError: true,
         structured: {
-          spoken_english: isCancelled
-            ? 'Request cancelled. Ready whenever you want to try again!'
-            : 'Oops! I had trouble getting a response from Gemini.',
+          spoken_target: isCancelled ? 'Request cancelled.' : 'Connection issue reaching Gemini.',
           portuguese_support: isCancelled
-            ? 'Você cancelou o carregamento. Clique em "Tentar novamente" ou troque o modelo para gemini-2.5-flash (mais rápido).'
+            ? 'Você cancelou o carregamento. Clique em "Tentar novamente" ou troque o modelo para gemini-2.5-flash.'
             : `Detalhe: ${err.message}`,
           expected_mode: 'either',
           prompt_instruction: 'Clique em "Tentar novamente" abaixo (sem precisar redigitar).'
@@ -985,60 +1229,215 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
   }
 
   /* ==========================================================================
-     Demo Mode (Lets the user test Audio + Voice + Writing immediately without API Key)
+     Multi-Language Demo Mode (All 5 Languages Ready Out of the Box!)
      ========================================================================== */
-  async function getDemoResponse(inputText) {
-    await new Promise((r) => setTimeout(r, 650));
-    const script = [
-      {
-        spoken_english: 'Hey there! I am Teacher Alex, and I am super excited to practice English with you. Let us start by speaking: tell me what you like doing in your free time!',
-        portuguese_support: 'Olá! Eu sou o Teacher Alex e estou super animado para praticar inglês com você. Vamos começar falando: me conte o que você gosta de fazer no seu tempo livre!',
-        expected_mode: 'voice',
-        prompt_instruction: '🎤 Sua vez na VOZ! Clique no microfone e conte em inglês o que você faz no tempo livre.',
-        expression: {
-          phrase: 'In my free time',
-          meaning_pt: 'No meu tempo livre',
-          example: 'In my free time, I love working on tech projects and hanging out with my girlfriend.',
-          example_pt: 'No meu tempo livre, eu adoro trabalhar em projetos de tecnologia e sair/curtir com a minha namorada.'
-        }
-      },
-      {
-        spoken_english: 'That sounds awesome! Now let us switch to writing so we can practice sentence structure. Write one or two sentences about what you did last weekend.',
-        portuguese_support: 'Isso parece incrível! Agora vamos mudar para a escrita para praticarmos a estrutura das frases. Escreva uma ou duas frases sobre o que você fez no último fim de semana.',
-        expected_mode: 'text',
-        prompt_instruction: '✍️ Sua vez ESCREVENDO! Escreva 1 ou 2 frases em inglês sobre o seu último fim de semana.',
-        user_transcript: inputText.replace(/^\[.*?\]:\s*/, ''),
-        feedback: {
-          what_you_said: 'I like study English',
-          more_natural: 'I like studying English',
-          more_natural_pt: 'Eu gosto de estudar inglês',
-          explanation_pt: 'Em inglês, depois do verbo "like", o próximo verbo precisa ficar com "-ing" (studying) ou usar "to" antes (to study). Não usamos dois verbos diretos juntos como no português.',
-          explanation_en: 'After the verb "like", use the -ing form ("studying") or "to + verb" ("to study").',
-          pronunciation_tip: 'No Modo Real (com sua chave gratuita do Gemini), aqui aparece o feedback real da sua pronúncia!'
+  async function getDemoResponse(inputText, langCode) {
+    await new Promise((r) => setTimeout(r, 550));
+    const cleanInput = inputText.replace(/^\[.*?\]:\s*/, '');
+
+    const scripts = {
+      en: [
+        {
+          spoken_target: 'Hey there! I am Teacher Alex, and I am super excited to practice English with you. Let us start by speaking: tell me what you like doing in your free time!',
+          romanization: '',
+          portuguese_support: 'Olá! Eu sou o Teacher Alex e estou super animado para praticar inglês com você. Vamos começar falando: me conte o que você gosta de fazer no seu tempo livre!',
+          expected_mode: 'voice',
+          prompt_instruction: '🎤 Sua vez na VOZ! Clique no microfone e conte em inglês o que você faz no tempo livre.',
+          expression: {
+            phrase: 'In my free time',
+            meaning_pt: 'No meu tempo livre',
+            example: 'In my free time, I love working on tech projects and hanging out with my girlfriend.',
+            example_pt: 'No meu tempo livre, eu adoro trabalhar em projetos de tecnologia e curtir com minha namorada.'
+          }
         },
-        expression: {
-          phrase: 'Hang out',
-          meaning_pt: 'Passar tempo junto / dar um rolê',
-          example: 'I hung out with my friends on Saturday night.',
-          example_pt: 'Eu saí / passei tempo com meus amigos no sábado à noite.'
-        },
-        detected_level: 'B1'
-      },
-      {
-        spoken_english: 'Great job writing! Notice how alternating speaking and writing makes new phrases stick much faster. Now speak again: imagine you are at a coffee shop in New York. Order your favorite drink!',
-        portuguese_support: 'Ótimo trabalho escrevendo! Repare como alternar fala e escrita faz as novas frases fixarem muito mais rápido. Agora fale novamente: imagine que você está em uma cafeteria em Nova York. Peça sua bebida favorita!',
-        expected_mode: 'voice',
-        prompt_instruction: '🎤 Sua vez na VOZ! Peça sua bebida favorita em inglês como se estivesse numa cafeteria.',
-        expression: {
-          phrase: 'Can I get...?',
-          meaning_pt: 'Pode me ver / Eu queria... (muito natural em pedidos)',
-          example: 'Hi! Can I get an iced latte with oat milk, please?',
-          example_pt: 'Oi! Pode me ver um café com leite gelado e leite de aveia, por favor?'
+        {
+          spoken_target: 'That sounds awesome! Now let us switch to writing so we can practice sentence structure. Write one or two sentences about what you did last weekend.',
+          romanization: '',
+          portuguese_support: 'Isso parece incrível! Agora vamos mudar para a escrita para praticar estrutura de frases. Escreva 1 ou 2 frases sobre o que você fez no último fim de semana.',
+          expected_mode: 'text',
+          prompt_instruction: '✍️ Sua vez ESCREVENDO! Escreva 1 ou 2 frases em inglês sobre o seu último fim de semana.',
+          user_transcript: cleanInput,
+          feedback: {
+            what_you_said: 'I like study English',
+            more_natural: 'I like studying English',
+            more_natural_pt: 'Eu gosto de estudar inglês',
+            explanation_pt: 'Depois de "like", o próximo verbo usa "-ing" (studying) ou "to" (to study).',
+            explanation_target: 'After "like", use the -ing form ("studying") or "to + verb" ("to study").',
+            pronunciation_tip: 'No Modo Real (com sua chave do Gemini), aqui aparece o feedback da sua pronúncia real!'
+          },
+          expression: {
+            phrase: 'Hang out',
+            meaning_pt: 'Passar tempo junto / dar um rolê',
+            example: 'I hung out with my friends on Saturday night.',
+            example_pt: 'Eu saí / passei tempo com meus amigos no sábado à noite.'
+          },
+          detected_level: 'B1'
         }
-      }
-    ];
-    const resp = script[demoStep % script.length];
-    demoStep += 1;
+      ],
+      es: [
+        {
+          spoken_target: '¡Hola! Soy el Profe Mateo y vamos a practicar español real del día a día. Empecemos hablando: ¿qué te gusta hacer en tu tiempo libre?',
+          romanization: '',
+          portuguese_support: 'Olá! Eu sou o Profe Mateo e vamos praticar espanhol real do dia a dia. Vamos começar falando: o que você gosta de fazer no seu tempo livre?',
+          expected_mode: 'voice',
+          prompt_instruction: '🎤 Sua vez na VOZ! Fale em espanhol o que você gosta de fazer no tempo livre.',
+          expression: {
+            phrase: 'Pasarlo bien',
+            meaning_pt: 'Se divertir / aproveitar bem',
+            example: 'Siempre lo paso muy bien con mi familia los fines de semana.',
+            example_pt: 'Eu sempre me divirto muito com minha família nos fins de semana.'
+          }
+        },
+        {
+          spoken_target: '¡Qué genial! Ahora practiquemos un poco escribiendo. Escribe una frase contando qué comiste ayer.',
+          romanization: '',
+          portuguese_support: 'Que legal! Agora vamos praticar um pouco escrevendo. Escreva uma frase contando o que você comeu ontem.',
+          expected_mode: 'text',
+          prompt_instruction: '✍️ Sua vez ESCREVENDO! Escreva uma frase em espanhol dizendo o que comeu ontem.',
+          user_transcript: cleanInput,
+          feedback: {
+            what_you_said: 'Yo gusto de viajar',
+            more_natural: 'Me gusta viajar',
+            more_natural_pt: 'Eu gosto de viajar',
+            explanation_pt: 'Em espanhol não dizemos "yo gusto de". Usamos "me gusta" direto seguido do verbo sem "de".',
+            explanation_target: 'En español decimos "me gusta + verbo", sin usar "yo gusto de".',
+            pronunciation_tip: 'Atenção ao "j" de "viajar", que tem som forte parecido com o "rr" do português.'
+          },
+          expression: {
+            phrase: '¡Qué rico!',
+            meaning_pt: 'Que delícia! (muito usado para comida)',
+            example: 'Esta comida está muy buena, ¡qué rico!',
+            example_pt: 'Esta comida está muito boa, que delícia!'
+          },
+          detected_level: 'A2'
+        }
+      ],
+      zh: [
+        {
+          spoken_target: '你好！我是梅老师，很高兴认识你！我们先练习说话吧：你叫什么名字？你喜欢做什么？',
+          romanization: 'Nǐ hǎo! Wǒ shì Méi lǎoshī, hěn gāoxìng rènshi nǐ! Wǒmen xiān liànxí shuōhuà ba: nǐ jiào shénme míngzi? Nǐ xǐhuan zuò shénme?',
+          portuguese_support: 'Olá! Eu sou a Professora Mei, muito prazer em te conhecer! Vamos praticar falando primeiro: qual é o seu nome? O que você gosta de fazer?',
+          expected_mode: 'voice',
+          prompt_instruction: '🎤 Sua vez na VOZ! Tente responder em mandarim usando o Pinyin (ex.: "Nǐ hǎo, wǒ jiào Caio!").',
+          expression: {
+            phrase: '很高兴认识你',
+            romanization: 'Hěn gāoxìng rènshi nǐ',
+            meaning_pt: 'Muito prazer em te conhecer',
+            example: '你好！很高兴认识你。',
+            example_pt: 'Olá! Muito prazer em te conhecer.'
+          }
+        },
+        {
+          spoken_target: '说得太棒了！现在我们练习写字吧：用拼音或者汉字写一句你想喝什么，比如咖啡或者茶。',
+          romanization: 'Shuō de tài bàng le! Xiànzài wǒmen liànxí xiězì ba: yòng pīnyīn huòzhě hànzì xiě yī jù nǐ xiǎng hē shénme, bǐrú kāfēi huòzhě chá.',
+          portuguese_support: 'Falou super bem! Agora vamos praticar escrevendo: escreva em Pinyin ou caracteres uma frase dizendo o que você quer beber, como café ou chá.',
+          expected_mode: 'text',
+          prompt_instruction: '✍️ Sua vez ESCREVENDO! Escreva em Pinyin ou caracteres o que você quer beber (ex.: "Wo xiang he kafei").',
+          user_transcript: cleanInput,
+          feedback: {
+            what_you_said: 'Wo he kafei',
+            more_natural: '我想喝咖啡。',
+            more_natural_romanization: 'Wǒ xiǎng hē kāfēi.',
+            more_natural_pt: 'Eu gostaria de beber café.',
+            explanation_pt: 'Adicionar "想" (xiǎng = querer/gostaria) deixa o pedido muito mais natural e educado do que apenas "eu bebo café".',
+            explanation_target: '加上“想”会让表达更自然、更有礼貌。',
+            pronunciation_tip: 'Repare nos tons: "kāfēi" tem dois 1ºs tons (voz alta e reta, sem subir nem descer).'
+          },
+          expression: {
+            phrase: '太棒了',
+            romanization: 'Tài bàng le',
+            meaning_pt: 'Incrível! / Mandou muito bem!',
+            example: '你的中文太棒了！',
+            example_pt: 'O seu chinês está incrível!'
+          },
+          detected_level: 'HSK 1'
+        }
+      ],
+      ru: [
+        {
+          spoken_target: 'Привет! Я учитель Дмитрий. Очень рад с тобой познакомиться! Давай начнём с речи: как тебя зовут и как твои дела?',
+          romanization: 'Privyet! Ya uchítel Dmítriy. Óchen rad s tobóy poznakómitsya! Daváy nachnyóm s rechi: kak tebyá zovút i kak tvoí delá?',
+          portuguese_support: 'Oi! Eu sou o professor Dmitry. Muito prazer em te conhecer! Vamos começar falando: como você se chama e como você está?',
+          expected_mode: 'voice',
+          prompt_instruction: '🎤 Sua vez na VOZ! Tente responder em russo (ex.: "Privyet! Menya zovut Caio, u menya vsyo khorosho!").',
+          expression: {
+            phrase: 'Как дела?',
+            romanization: 'Kak delá?',
+            meaning_pt: 'Tudo bem? / Como vão as coisas?',
+            example: 'Привет! Как дела сегодня?',
+            example_pt: 'Oi! Como vão as coisas hoje?'
+          }
+        },
+        {
+          spoken_target: 'Отлично! А теперь давай немного напишем. Напиши по-русски или латиницей, что ты любишь делать в свободное время.',
+          romanization: 'Otlíchno! A tepér daváy nemnógo napíshem. Napishí po-rússki ili latínitsey, chto ty lyúbish délat v svobódnoye vrémya.',
+          portuguese_support: 'Excelente! Agora vamos escrever um pouco. Escreva em russo (ou em letras latinas) o que você gosta de fazer no tempo livre.',
+          expected_mode: 'text',
+          prompt_instruction: '✍️ Sua vez ESCREVENDO! Escreva em russo ou transliteração o que você gosta de fazer.',
+          user_transcript: cleanInput,
+          feedback: {
+            what_you_said: 'Ya est Caio',
+            more_natural: 'Меня зовут Кайо.',
+            more_natural_romanization: 'Menyá zovút Káyo.',
+            more_natural_pt: 'Meu nome é Caio.',
+            explanation_pt: 'Em russo não usamos o verbo "ser" no presente ("est") para dizer o nome; o natural é "Меня зовут..." (literalmente "me chamam...").',
+            explanation_target: 'В русском языке обычно говорят «Меня зовут...» без глагола «есть».',
+            pronunciation_tip: 'Em "хорошо" (khoroshó), os dois primeiros "o" não são tônicos e soam quase como "a": "kharashó".'
+          },
+          expression: {
+            phrase: 'Всё хорошо',
+            romanization: 'Vsyo kharashó',
+            meaning_pt: 'Está tudo bem',
+            example: 'Спасибо, у меня всё хорошо!',
+            example_pt: 'Obrigado, comigo está tudo bem!'
+          },
+          detected_level: 'A1'
+        }
+      ],
+      it: [
+        {
+          spoken_target: 'Ciao! Sono la Prof. Sofia, piacere di conoscerti! Iniziamo parlando: cosa ti piace fare nel tuo tempo libero?',
+          romanization: '',
+          portuguese_support: 'Oi! Eu sou a Prof. Sofia, prazer em te conhecer! Vamos começar falando: o que você gosta de fazer no seu tempo livre?',
+          expected_mode: 'voice',
+          prompt_instruction: '🎤 Sua vez na VOZ! Responda em italiano contando o que você gosta de fazer no tempo livre.',
+          expression: {
+            phrase: 'Nel tempo libero',
+            meaning_pt: 'No tempo livre',
+            example: 'Nel tempo libero mi piace cucinare e uscire con gli amici.',
+            example_pt: 'No tempo livre eu gosto de cozinhar e sair com os amigos.'
+          }
+        },
+        {
+          spoken_target: 'Bravissimo! Ora passiamo alla scrittura: scrivi una breve frase su cosa hai fatto lo scorso fine settimana.',
+          romanization: '',
+          portuguese_support: 'Muito bem! Agora vamos passar para a escrita: escreva uma frase curta sobre o que você fez no último fim de semana.',
+          expected_mode: 'text',
+          prompt_instruction: '✍️ Sua vez ESCREVENDO! Escreva uma frase curta em italiano sobre o seu último fim de semana.',
+          user_transcript: cleanInput,
+          feedback: {
+            what_you_said: 'Io ho andato al ristorante',
+            more_natural: 'Sono andato al ristorante',
+            more_natural_pt: 'Eu fui ao restaurante',
+            explanation_pt: 'Em italiano, verbos de movimento como "andare" (ir) usam o auxiliar "essere" (sono andato), e não "avere" (ho andato).',
+            explanation_target: 'Con il verbo di movimento "andare" si usa sempre l’ausiliare "essere" (sono andato).',
+            pronunciation_tip: 'Capriche na dupla consoante em "tutto" ou "caffè", segurando o som da consoante um instante a mais!'
+          },
+          expression: {
+            phrase: 'Che bello!',
+            meaning_pt: 'Que legal! / Que bacana!',
+            example: 'Hai visitato Roma? Che bello!',
+            example_pt: 'Você visitou Roma? Que legal!'
+          },
+          detected_level: 'A2'
+        }
+      ]
+    };
+
+    const list = scripts[langCode] || scripts.en;
+    const step = demoSteps[langCode] || 0;
+    const resp = list[step % list.length];
+    demoSteps[langCode] = step + 1;
     return resp;
   }
 
@@ -1053,17 +1452,31 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
   }
 
   function renderHeaderAndStats() {
-    el.levelBadge.textContent = state.profile.level || 'A definir';
-    el.statVoice.textContent = String(state.profile.voiceTurns || 0);
-    el.statText.textContent = String(state.profile.textTurns || 0);
-    el.statVocab.textContent = String(state.profile.vocab.length);
-    el.vocabCountTab.textContent = String(state.profile.vocab.length);
-    el.mistakesCountTab.textContent = String(state.profile.mistakes.length);
-    el.sessionTitle.textContent = state.sessionTitle;
+    const lang = getLang();
+    const ld = getLangData();
+
+    el.brandAvatar.textContent = lang.flag;
+    el.brandName.textContent = lang.tutorName;
+    el.brandSub.textContent = `${lang.name} • Áudio + Texto`;
+    el.levelScaleLabel.textContent = lang.scaleLabel;
+    el.vocabModeTitle.textContent = lang.vocabTitle;
+    el.topLangSelect.value = lang.code;
+
+    el.langSwitcher.querySelectorAll('.lang-pill').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.lang === lang.code);
+    });
+
+    el.levelBadge.textContent = ld.profile.level || 'A definir';
+    el.statVoice.textContent = String(ld.profile.voiceTurns || 0);
+    el.statText.textContent = String(ld.profile.textTurns || 0);
+    el.statVocab.textContent = String(ld.profile.vocab.length);
+    el.vocabCountTab.textContent = String(ld.profile.vocab.length);
+    el.mistakesCountTab.textContent = String(ld.profile.mistakes.length);
+    el.sessionTitle.textContent = ld.sessionTitle;
 
     if (state.settings.demoMode) {
       el.connectionDot.className = 'status-dot demo';
-      el.connectionLabel.textContent = 'Modo Demo (Voz do navegador)';
+      el.connectionLabel.textContent = `Modo Demo • ${lang.name}`;
     } else if (state.settings.apiKey.trim().length > 10) {
       el.connectionDot.className = 'status-dot online';
       const voiceTag = state.settings.ttsEngine === 'gemini' ? 'Voz Neural' : 'Voz Navegador';
@@ -1080,17 +1493,19 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
   }
 
   function renderNotebook() {
+    const ld = getLangData();
+    const lang = getLang();
     const tab = state.activeTab || 'vocab';
     document.querySelectorAll('.tab-btn').forEach((b) =>
       b.classList.toggle('active', b.dataset.tab === tab)
     );
 
     if (tab === 'vocab') {
-      if (!state.profile.vocab.length) {
-        el.notebookList.innerHTML = `<div class="nb-empty">Salve expressões clicando em ⭐ durante as aulas.</div>`;
+      if (!ld.profile.vocab.length) {
+        el.notebookList.innerHTML = `<div class="nb-empty">Salve expressões de ${escapeHtml(lang.name)} clicando em ⭐ durante as aulas.</div>`;
         return;
       }
-      el.notebookList.innerHTML = state.profile.vocab.map((item, idx) => `
+      el.notebookList.innerHTML = ld.profile.vocab.map((item, idx) => `
         <div class="nb-item">
           <div class="nb-item-top">
             <strong>${escapeHtml(item.phrase)}</strong>
@@ -1099,15 +1514,16 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
               <button class="mini-icon-btn" data-del-vocab="${idx}" title="Remover">✕</button>
             </div>
           </div>
+          ${item.romanization ? `<p style="color:#7dd3fc;font-size:11.5px">${escapeHtml(item.romanization)}</p>` : ''}
           <p>${escapeHtml(item.meaning_pt)}</p>
         </div>
       `).join('');
     } else {
-      if (!state.profile.mistakes.length) {
-        el.notebookList.innerHTML = `<div class="nb-empty">Correções importantes das suas aulas aparecerão aqui automaticamente.</div>`;
+      if (!ld.profile.mistakes.length) {
+        el.notebookList.innerHTML = `<div class="nb-empty">Correções importantes em ${escapeHtml(lang.name)} aparecerão aqui automaticamente.</div>`;
         return;
       }
-      el.notebookList.innerHTML = state.profile.mistakes.map((m, idx) => `
+      el.notebookList.innerHTML = ld.profile.mistakes.map((m, idx) => `
         <div class="nb-item">
           <div class="nb-item-top">
             <strong style="color:#6ee7b7">✅ ${escapeHtml(m.right)}</strong>
@@ -1116,23 +1532,29 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
               <button class="mini-icon-btn" data-del-mistake="${idx}" title="Remover">✕</button>
             </div>
           </div>
+          ${m.rightRom ? `<p style="color:#7dd3fc;font-size:11.5px">${escapeHtml(m.rightRom)}</p>` : ''}
           ${m.rightPt ? `<p style="color:#cbd5e1">🇧🇷 ${escapeHtml(m.rightPt)}</p>` : ''}
-          <p><span style="color:#fda4af">❌ ${escapeHtml(m.wrong)}</span><br>💡 ${escapeHtml(m.why)}${m.whyEn ? `<br><span style="color:#94a3b8;font-style:italic">🇺🇸 ${escapeHtml(m.whyEn)}</span>` : ''}</p>
+          <p><span style="color:#fda4af">❌ ${escapeHtml(m.wrong)}</span><br>💡 ${escapeHtml(m.why)}${(m.whyTarget || m.whyEn) ? `<br><span style="color:#94a3b8;font-style:italic">${lang.flag} ${escapeHtml(m.whyTarget || m.whyEn)}</span>` : ''}</p>
         </div>
       `).join('');
     }
   }
 
   function renderChat() {
-    if (!state.messages.length) {
+    const lang = getLang();
+    const ld = getLangData();
+
+    if (!ld.messages.length) {
+      const extraTip = lang.needsRomanization
+        ? ` Para <strong>${escapeHtml(lang.name)}</strong>, cada resposta já vem com <strong>${escapeHtml(lang.romanizationLabel)}</strong> + tradução em português!`
+        : '';
       el.chatFeed.innerHTML = `
         <div class="welcome-card">
-          <span class="welcome-badge">🎧 Áudio + 🎤 Voz + ✍️ Escrita</span>
-          <h2>Bem-vindo ao Teacher Alex!</h2>
+          <span class="welcome-badge">${lang.flag} ${escapeHtml(lang.name)} • 🎧 Áudio + 🎤 Voz + ✍️ Escrita</span>
+          <h2>Bem-vindo à aula com ${escapeHtml(lang.tutorName)}!</h2>
           <p>
-            Seu tutor particular de inglês: ele <strong>fala com você em áudio</strong>,
-            <strong>ouve sua pronúncia no microfone</strong> e alterna naturalmente entre
-            exercícios falados e escritos do dia a dia.
+            Seu tutor particular de <strong>${escapeHtml(lang.name)}</strong>: ele <strong>fala com você em áudio</strong>,
+            <strong>ouve sua pronúncia no microfone</strong> e alterna entre exercícios falados e escritos com tradução em português.${extraTip}
           </p>
           <div class="welcome-actions">
             <button class="btn-primary" id="welcomeStartNivelBtn">🎯 Fazer Teste de Nivelamento</button>
@@ -1147,7 +1569,7 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       return;
     }
 
-    el.chatFeed.innerHTML = state.messages.map((msg) => {
+    el.chatFeed.innerHTML = ld.messages.map((msg) => {
       if (msg.role === 'user') {
         const audioHtml = msg.audioUrl
           ? `<div class="user-audio-player">
@@ -1166,6 +1588,7 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
       }
 
       const s = msg.structured || {};
+      const spokenText = s.spoken_target || s.spoken_english || '';
       const blurredClass = state.settings.listeningMode ? 'blurred' : '';
       const missionLabel =
         s.expected_mode === 'voice' ? '🎤 Responda na VOZ' :
@@ -1173,6 +1596,13 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
 
       const transcriptHtml = s.user_transcript
         ? `<div class="user-transcript-box">👂 <strong>O que eu ouvi:</strong> "${escapeHtml(s.user_transcript)}"</div>`
+        : '';
+
+      const romanizationHtml = s.romanization
+        ? `<div class="romanization-box ${blurredClass}" data-rom-id="${msg.id}">
+             <span class="romanization-label">🔤 ${escapeHtml(lang.romanizationLabel || 'Leitura fonética')}</span>
+             <div>${escapeHtml(s.romanization)}</div>
+           </div>`
         : '';
 
       const ptHtml = s.portuguese_support
@@ -1183,36 +1613,37 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         : '';
 
       const fb = s.feedback;
-      const hasFeedback = fb && (fb.more_natural || fb.explanation_pt || fb.explanation_en || fb.pronunciation_tip);
+      const fbWhyTarget = fb?.explanation_target || fb?.explanation_en || '';
+      const hasFeedback = fb && (fb.more_natural || fb.explanation_pt || fbWhyTarget || fb.pronunciation_tip);
       const feedbackHtml = hasFeedback ? `
         <div class="feedback-card">
           <div class="feedback-top">
-            <div class="feedback-title">✨ Correção Bilíngue (EN + PT-BR)</div>
-            ${fb.more_natural ? `<button class="chip-btn" data-speak-expr="${escapeAttr(fb.more_natural)}" title="Ouvir a frase correta em inglês">🔊 Ouvir correta</button>` : ''}
+            <div class="feedback-title">✨ Correção Bilíngue (${escapeHtml(lang.name)} + PT-BR)</div>
+            ${fb.more_natural ? `<button class="chip-btn" data-speak-expr="${escapeAttr(fb.more_natural)}" title="Ouvir a frase correta">🔊 Ouvir correta</button>` : ''}
           </div>
           ${fb.what_you_said ? `<div class="fb-line fb-wrong">❌ <strong>Você disse:</strong> "${escapeHtml(fb.what_you_said)}"</div>` : ''}
-          ${fb.more_natural ? `<div class="fb-line fb-right">✅ <strong>Mais natural (EN):</strong> "${escapeHtml(fb.more_natural)}"</div>` : ''}
+          ${fb.more_natural ? `<div class="fb-line fb-right">✅ <strong>Mais natural (${lang.flag}):</strong> "${escapeHtml(fb.more_natural)}"${fb.more_natural_romanization ? ` <span style="color:#7dd3fc">(${escapeHtml(fb.more_natural_romanization)})</span>` : ''}</div>` : ''}
           ${fb.more_natural_pt ? `<div class="fb-line fb-pt-trans">🇧🇷 <strong>Tradução (PT-BR):</strong> "${escapeHtml(fb.more_natural_pt)}"</div>` : ''}
           ${fb.explanation_pt ? `<div class="fb-line fb-why-pt">💡 <strong>Onde ajustar (PT-BR):</strong> ${escapeHtml(fb.explanation_pt)}</div>` : ''}
-          ${fb.explanation_en ? `<div class="fb-line fb-why-en">🇺🇸 <strong>In English:</strong> ${escapeHtml(fb.explanation_en)}</div>` : ''}
+          ${fbWhyTarget ? `<div class="fb-line fb-why-en">${lang.flag} <strong>Em ${escapeHtml(lang.name)}:</strong> ${escapeHtml(fbWhyTarget)}</div>` : ''}
           ${fb.pronunciation_tip ? `<div class="fb-line fb-pron">🗣️ <strong>Pronúncia:</strong> ${escapeHtml(fb.pronunciation_tip)}</div>` : ''}
         </div>
       ` : '';
 
       const ex = s.expression;
       const isValidExpr = ex?.phrase && !/placeholder|_/i.test(ex.phrase) && (ex.meaning_pt || ex.example);
-      const isSaved = isValidExpr && state.profile.vocab.some((v) => v.phrase.toLowerCase() === ex.phrase.toLowerCase());
+      const isSaved = isValidExpr && ld.profile.vocab.some((v) => v.phrase.toLowerCase() === ex.phrase.toLowerCase());
       const expressionHtml = isValidExpr ? `
         <div class="expression-card">
           <div class="expression-top">
-            <span class="expression-phrase">🧠 ${escapeHtml(ex.phrase)}</span>
+            <span class="expression-phrase">🧠 ${escapeHtml(ex.phrase)}${ex.romanization ? ` <span style="color:#7dd3fc;font-weight:500">(${escapeHtml(ex.romanization)})</span>` : ''}</span>
             <div class="expression-actions">
               <button class="chip-btn" data-speak-expr="${escapeAttr(ex.example || ex.phrase)}">🔊 Exemplo</button>
               <button class="chip-btn" data-save-expr="${msg.id}">${isSaved ? '⭐ Salvo' : '☆ Salvar'}</button>
             </div>
           </div>
           ${ex.meaning_pt ? `<div style="color:var(--text-muted)">🇧🇷 ${escapeHtml(ex.meaning_pt)}</div>` : ''}
-          ${ex.example ? `<div style="font-style:italic;color:#e2e8f0">🇺🇸 "${escapeHtml(ex.example)}"</div>` : ''}
+          ${ex.example ? `<div style="font-style:italic;color:#e2e8f0">${lang.flag} "${escapeHtml(ex.example)}"</div>` : ''}
           ${ex.example_pt ? `<div style="font-size:12.5px;color:#94a3b8">🇧🇷 "${escapeHtml(ex.example_pt)}"</div>` : ''}
         </div>
       ` : '';
@@ -1236,14 +1667,15 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
             <div class="audio-bar">
               <div class="audio-left">
                 <button class="play-btn" data-play-id="${msg.id}">▶️ Ouvir</button>
-                <button class="chip-btn" data-slow-id="${msg.id}" title="Ouvir mais devagar (0.78x)">🐢 Devagar</button>
+                <button class="chip-btn" data-slow-id="${msg.id}" title="Ouvir mais devagar (0.76x)">🐢 Devagar</button>
               </div>
               <button class="chip-btn" data-toggle-blur="${msg.id}">
                 ${state.settings.listeningMode ? '👁️ Mostrar texto' : '🙈 Ocultar texto'}
               </button>
             </div>
             ${transcriptHtml}
-            <div class="spoken-english ${blurredClass}" data-english-id="${msg.id}" title="Clique para mostrar/ocultar">${escapeHtml(s.spoken_english || '')}</div>
+            <div class="spoken-english ${blurredClass}" data-english-id="${msg.id}" title="Clique para mostrar/ocultar">${escapeHtml(spokenText)}</div>
+            ${romanizationHtml}
             ${ptHtml}
             ${feedbackHtml}
             ${expressionHtml}
@@ -1256,10 +1688,12 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
   }
 
   function renderMissionBanner() {
-    const lastAssistant = [...state.messages].reverse().find((m) => m.role === 'assistant');
+    const lang = getLang();
+    const ld = getLangData();
+    const lastAssistant = [...ld.messages].reverse().find((m) => m.role === 'assistant');
     const mode = lastAssistant?.structured?.expected_mode || 'either';
     const text = lastAssistant?.structured?.prompt_instruction ||
-      'Escolha um modo de aula ao lado ou comece falando/escrevendo em inglês!';
+      `Escolha um modo de aula ao lado ou comece falando/escrevendo em ${lang.name}!`;
 
     el.missionBanner.className = `mission-banner mode-${mode}`;
     el.missionIcon.textContent = mode === 'voice' ? '🎤' : mode === 'text' ? '✍️' : '💬';
@@ -1269,10 +1703,10 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
     el.composerBar.classList.toggle('highlight-write', mode === 'text');
     el.textInput.placeholder =
       mode === 'voice'
-        ? 'Teacher Alex pediu VOZ! Clique no 🎤 (ou escreva se preferir)...'
+        ? `${lang.tutorName} pediu VOZ em ${lang.name}! Clique no 🎤 (ou escreva)...`
         : mode === 'text'
-          ? 'Teacher Alex pediu ESCRITA! Digite sua resposta em inglês aqui...'
-          : 'Escreva em inglês ou clique no 🎤 para responder falando...';
+          ? `${lang.tutorName} pediu ESCRITA em ${lang.name}! Digite aqui...`
+          : `Escreva em ${lang.name} ou clique no 🎤 para responder falando...`;
   }
 
   function appendTypingIndicator() {
@@ -1307,20 +1741,23 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
   }
 
   /* ==========================================================================
-     Export Markdown Summary for Drive Notebook
+     Export Markdown Summary
      ========================================================================== */
   function exportMarkdownSummary() {
+    const lang = getLang();
+    const ld = getLangData();
     const today = new Date().toLocaleDateString('pt-BR');
-    const recentVocab = state.profile.vocab.slice(0, 10)
-      .map((v) => `- **${v.phrase}** — ${v.meaning_pt} (*"${v.example}"*)`)
+    const recentVocab = ld.profile.vocab.slice(0, 10)
+      .map((v) => `- **${v.phrase}**${v.romanization ? ` (${v.romanization})` : ''} — ${v.meaning_pt} (*"${v.example}"*)`)
       .join('\n') || '- *(nenhuma expressão salva ainda)*';
-    const recentMistakes = state.profile.mistakes.slice(0, 10)
-      .map((m) => `- ❌ "${m.wrong}" → ✅ **${m.right}**${m.rightPt ? ` (*${m.rightPt}*)` : ''} — 💡 ${m.why}${m.whyEn ? ` | 🇺🇸 *${m.whyEn}*` : ''}`)
+    const recentMistakes = ld.profile.mistakes.slice(0, 10)
+      .map((m) => `- ❌ "${m.wrong}" → ✅ **${m.right}**${m.rightPt ? ` (*${m.rightPt}*)` : ''} — 💡 ${m.why}${(m.whyTarget || m.whyEn) ? ` | ${lang.flag} *${m.whyTarget || m.whyEn}*` : ''}`)
       .join('\n') || '- *(nenhuma correção registrada ainda)*';
 
-    const md = `### Aula — ${state.sessionTitle} (${today})
-- **Nível CEFR atual:** ${state.profile.level}
-- **Prática acumulada:** ${state.profile.voiceTurns} turnos por voz | ${state.profile.textTurns} turnos escritos
+    const md = `### Aula de ${lang.name} — ${ld.sessionTitle} (${today})
+- **Idioma:** ${lang.flag} ${lang.name} (${lang.tutorName})
+- **${lang.scaleLabel}:** ${ld.profile.level}
+- **Prática acumulada:** ${ld.profile.voiceTurns} turnos por voz | ${ld.profile.textTurns} turnos escritos
 - **Novas expressões aprendidas:**
 ${recentVocab}
 - **Correções importantes para revisar:**
@@ -1335,10 +1772,10 @@ ${recentMistakes}
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Resumo_Aula_Ingles_${new Date().toISOString().slice(0, 10)}.md`;
+    a.download = `Resumo_${lang.code.toUpperCase()}_${new Date().toISOString().slice(0, 10)}.md`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('📋 Resumo copiado e baixado (.md) — pronto para colar no seu Caderno de Progresso!');
+    showToast(`📋 Resumo de ${lang.name} copiado e baixado (.md)!`);
   }
 
   /* ==========================================================================
@@ -1390,7 +1827,7 @@ ${recentMistakes}
     el.toast.textContent = msg;
     el.toast.classList.remove('hidden');
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.toast.classList.add('hidden'), 3200);
+    showToast._t = setTimeout(() => el.toast.classList.add('hidden'), 3400);
   }
 
   function escapeHtml(str) {
@@ -1409,12 +1846,20 @@ ${recentMistakes}
      Event Listeners
      ========================================================================== */
   function bindEvents() {
-    // Mobile sidebar
     el.menuBtn.addEventListener('click', openMobileSidebar);
     el.closeSidebarBtn.addEventListener('click', closeMobileSidebar);
     el.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 
-    // Lesson mode buttons
+    // Language switchers (sidebar pills + topbar select)
+    el.langSwitcher.addEventListener('click', (e) => {
+      const btn = e.target.closest('.lang-pill');
+      if (btn?.dataset.lang) switchLanguage(btn.dataset.lang);
+    });
+    el.topLangSelect.addEventListener('change', (e) => {
+      switchLanguage(e.target.value);
+    });
+
+    // Lesson modes
     document.querySelectorAll('.mode-btn[data-mode]').forEach((btn) => {
       btn.addEventListener('click', () => startMode(btn.dataset.mode));
     });
@@ -1448,15 +1893,16 @@ ${recentMistakes}
     });
 
     el.notebookList.addEventListener('click', (e) => {
+      const ld = getLangData();
       const speakIdx = e.target.closest('[data-speak-vocab]')?.dataset.speakVocab;
       if (speakIdx !== undefined) {
-        const item = state.profile.vocab[Number(speakIdx)];
+        const item = ld.profile.vocab[Number(speakIdx)];
         if (item) speakText(item.example || item.phrase);
         return;
       }
       const delVocab = e.target.closest('[data-del-vocab]')?.dataset.delVocab;
       if (delVocab !== undefined) {
-        state.profile.vocab.splice(Number(delVocab), 1);
+        ld.profile.vocab.splice(Number(delVocab), 1);
         saveState();
         renderHeaderAndStats();
         renderNotebook();
@@ -1464,13 +1910,13 @@ ${recentMistakes}
       }
       const speakMistake = e.target.closest('[data-speak-mistake]')?.dataset.speakMistake;
       if (speakMistake !== undefined) {
-        const m = state.profile.mistakes[Number(speakMistake)];
+        const m = ld.profile.mistakes[Number(speakMistake)];
         if (m?.right) speakText(m.right);
         return;
       }
       const delMistake = e.target.closest('[data-del-mistake]')?.dataset.delMistake;
       if (delMistake !== undefined) {
-        state.profile.mistakes.splice(Number(delMistake), 1);
+        ld.profile.mistakes.splice(Number(delMistake), 1);
         saveState();
         renderHeaderAndStats();
         renderNotebook();
@@ -1505,9 +1951,10 @@ ${recentMistakes}
       if (activeAbortController) activeAbortController.abort();
       stopAllAudio();
       lastFailedRequest = null;
-      state.messages = [];
-      state.apiHistory = [];
-      state.expectedMode = 'either';
+      const ld = getLangData();
+      ld.messages = [];
+      ld.apiHistory = [];
+      ld.expectedMode = 'either';
       saveState();
       renderAll();
       closeMobileSidebar();
@@ -1515,12 +1962,14 @@ ${recentMistakes}
     $('openSettingsBtn').addEventListener('click', openSettingsModal);
     $('topSettingsBtn').addEventListener('click', openSettingsModal);
 
-    // Chat delegation (play, slow, blur toggle, save expression, retry)
+    // Chat delegation
     el.chatFeed.addEventListener('click', (e) => {
+      const ld = getLangData();
+
       const retryBtn = e.target.closest('[data-retry-last]');
       if (retryBtn && lastFailedRequest && !isBusy) {
         const errId = retryBtn.dataset.retryLast;
-        state.messages = state.messages.filter((m) => m.id !== errId);
+        ld.messages = ld.messages.filter((m) => m.id !== errId);
         const req = lastFailedRequest;
         renderAll();
         requestAssistantTurn(req.userParts, req.summaryText);
@@ -1531,7 +1980,7 @@ ${recentMistakes}
       if (switchFlashBtn && lastFailedRequest && !isBusy) {
         const errId = switchFlashBtn.dataset.switchFlash;
         state.settings.chatModel = 'gemini-2.5-flash';
-        state.messages = state.messages.filter((m) => m.id !== errId);
+        ld.messages = ld.messages.filter((m) => m.id !== errId);
         saveState();
         const req = lastFailedRequest;
         renderAll();
@@ -1542,19 +1991,17 @@ ${recentMistakes}
 
       const playBtn = e.target.closest('[data-play-id]');
       if (playBtn) {
-        const msg = state.messages.find((m) => m.id === playBtn.dataset.playId);
-        if (msg?.structured?.spoken_english) {
-          speakText(msg.structured.spoken_english, msg.id, playBtn);
-        }
+        const msg = ld.messages.find((m) => m.id === playBtn.dataset.playId);
+        const spoken = msg?.structured?.spoken_target || msg?.structured?.spoken_english;
+        if (spoken) speakText(spoken, msg.id, playBtn);
         return;
       }
 
       const slowBtn = e.target.closest('[data-slow-id]');
       if (slowBtn) {
-        const msg = state.messages.find((m) => m.id === slowBtn.dataset.slowId);
-        if (msg?.structured?.spoken_english) {
-          speakText(msg.structured.spoken_english, msg.id, null, 0.76);
-        }
+        const msg = ld.messages.find((m) => m.id === slowBtn.dataset.slowId);
+        const spoken = msg?.structured?.spoken_target || msg?.structured?.spoken_english;
+        if (spoken) speakText(spoken, msg.id, null, 0.76);
         return;
       }
 
@@ -1562,19 +2009,22 @@ ${recentMistakes}
       if (blurBtn) {
         const id = blurBtn.dataset.toggleBlur;
         const txt = el.chatFeed.querySelector(`[data-english-id="${id}"]`);
+        const romTxt = el.chatFeed.querySelector(`[data-rom-id="${id}"]`);
         const ptTxt = el.chatFeed.querySelector(`[data-pt-id="${id}"]`);
         if (txt) {
           const isNowBlurred = txt.classList.toggle('blurred');
+          if (romTxt) romTxt.classList.toggle('blurred', isNowBlurred);
           if (ptTxt) ptTxt.classList.toggle('blurred', isNowBlurred);
           blurBtn.textContent = isNowBlurred ? '👁️ Mostrar texto' : '🙈 Ocultar texto';
         }
         return;
       }
 
-      const blurredBlock = e.target.closest('[data-english-id].blurred, [data-pt-id].blurred');
+      const blurredBlock = e.target.closest('[data-english-id].blurred, [data-rom-id].blurred, [data-pt-id].blurred');
       if (blurredBlock) {
-        const id = blurredBlock.dataset.englishId || blurredBlock.dataset.ptId;
+        const id = blurredBlock.dataset.englishId || blurredBlock.dataset.romId || blurredBlock.dataset.ptId;
         el.chatFeed.querySelector(`[data-english-id="${id}"]`)?.classList.remove('blurred');
+        el.chatFeed.querySelector(`[data-rom-id="${id}"]`)?.classList.remove('blurred');
         el.chatFeed.querySelector(`[data-pt-id="${id}"]`)?.classList.remove('blurred');
         const btn = el.chatFeed.querySelector(`[data-toggle-blur="${id}"]`);
         if (btn) btn.textContent = '🙈 Ocultar texto';
@@ -1589,13 +2039,14 @@ ${recentMistakes}
 
       const saveExprBtn = e.target.closest('[data-save-expr]');
       if (saveExprBtn) {
-        const msg = state.messages.find((m) => m.id === saveExprBtn.dataset.saveExpr);
+        const msg = ld.messages.find((m) => m.id === saveExprBtn.dataset.saveExpr);
         const ex = msg?.structured?.expression;
         if (ex?.phrase) {
-          const exists = state.profile.vocab.some((v) => v.phrase.toLowerCase() === ex.phrase.toLowerCase());
+          const exists = ld.profile.vocab.some((v) => v.phrase.toLowerCase() === ex.phrase.toLowerCase());
           if (!exists) {
-            state.profile.vocab.unshift({
+            ld.profile.vocab.unshift({
               phrase: ex.phrase,
+              romanization: ex.romanization || '',
               meaning_pt: ex.meaning_pt || '',
               example: ex.example || '',
               addedAt: new Date().toISOString()
@@ -1604,7 +2055,7 @@ ${recentMistakes}
             renderHeaderAndStats();
             renderNotebook();
             saveExprBtn.textContent = '⭐ Salvo';
-            showToast(`"${ex.phrase}" salvo no seu Vocabulário!`);
+            showToast(`"${ex.phrase}" salvo no Vocabulário de ${getLang().name}!`);
           }
         }
       }
@@ -1627,7 +2078,7 @@ ${recentMistakes}
     el.cancelRecBtn.addEventListener('click', () => stopRecording(true));
     el.sendRecBtn.addEventListener('click', () => stopRecording(false));
 
-    // Settings modal events
+    // Settings modal
     $('closeSettingsBtn').addEventListener('click', () => el.settingsModal.classList.add('hidden'));
     el.toggleKeyVisBtn.addEventListener('click', () => {
       el.apiKeyInput.type = el.apiKeyInput.type === 'password' ? 'text' : 'password';
@@ -1635,24 +2086,28 @@ ${recentMistakes}
     el.ttsEngineSelect.addEventListener('change', syncVoiceEngineGroups);
     el.testApiBtn.addEventListener('click', testAndDetectModels);
     el.testVoiceBtn.addEventListener('click', () => {
-      state.settings.browserVoiceUri = el.browserVoiceSelect.value;
-      speakWithBrowser('Hey! I am Teacher Alex. Let us practice real everyday English together!', null, state.settings.playbackRate);
+      const lang = getLang();
+      state.settings.browserVoiceByLang[lang.code] = el.browserVoiceSelect.value;
+      speakWithBrowser(lang.sampleVoiceTest, null, state.settings.playbackRate, lang);
     });
     el.useDemoBtn.addEventListener('click', () => {
       state.settings.demoMode = true;
       saveState();
       el.settingsModal.classList.add('hidden');
       renderAll();
-      showToast('✨ Modo Demo ativado! Teste falar e escrever com o Teacher Alex.');
+      showToast(`✨ Modo Demo ativado para todos os 5 idiomas!`);
     });
     el.saveSettingsBtn.addEventListener('click', () => {
+      const lang = getLang();
       const key = el.apiKeyInput.value.trim();
       state.settings.apiKey = key;
       if (key.length > 10) state.settings.demoMode = false;
       state.settings.chatModel = el.chatModelSelect.value;
       state.settings.correctionMode = el.correctionModeSelect.value;
       state.settings.ttsEngine = el.ttsEngineSelect.value;
-      state.settings.browserVoiceUri = el.browserVoiceSelect.value;
+      if (el.browserVoiceSelect.value) {
+        state.settings.browserVoiceByLang[lang.code] = el.browserVoiceSelect.value;
+      }
       state.settings.geminiTtsModel = el.geminiTtsModelSelect.value;
       state.settings.geminiVoiceName = el.geminiVoiceNameSelect.value;
       saveState();
@@ -1664,15 +2119,15 @@ ${recentMistakes}
     // Backup JSON
     $('exportJsonBtn').addEventListener('click', () => {
       const clone = structuredClone(state);
-      clone.settings.apiKey = ''; // never export API key in plaintext backups
+      clone.settings.apiKey = '';
       const blob = new Blob([JSON.stringify(clone, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `teacher-alex-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `tutor-idiomas-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Backup JSON baixado (sem incluir sua API key por segurança).');
+      showToast('Backup JSON (todos os 5 idiomas) baixado sem sua API key!');
     });
 
     $('importJsonInput').addEventListener('change', async (e) => {
@@ -1681,11 +2136,9 @@ ${recentMistakes}
       try {
         const parsed = JSON.parse(await file.text());
         const existingKey = state.settings.apiKey;
-        state = {
-          ...structuredClone(DEFAULT_STATE),
-          ...parsed,
-          settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}), apiKey: existingKey }
-        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+        state = loadState();
+        state.settings.apiKey = existingKey;
         saveState();
         renderAll();
         showToast('✅ Backup restaurado com sucesso!');
@@ -1696,14 +2149,13 @@ ${recentMistakes}
     });
 
     $('resetAllBtn').addEventListener('click', () => {
-      if (!confirm('Apagar histórico, vocabulário e erros salvos? (Sua API key será mantida)')) return;
-      const key = state.settings.apiKey;
-      state = structuredClone(DEFAULT_STATE);
-      state.settings.apiKey = key;
+      const lang = getLang();
+      if (!confirm(`Limpar histórico, vocabulário e erros de ${lang.name}? (Os outros idiomas e sua API key serão mantidos)`)) return;
+      state.languages[lang.code] = createEmptyLangData(lang.code);
       saveState();
       renderAll();
       el.settingsModal.classList.add('hidden');
-      showToast('Histórico limpo!');
+      showToast(`Histórico de ${lang.name} limpo!`);
     });
   }
 
@@ -1731,7 +2183,6 @@ ${recentMistakes}
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
-    // Prompt setup on first visit if neither API key nor Demo Mode is active
     if (!state.settings.apiKey && !state.settings.demoMode) {
       setTimeout(openSettingsModal, 350);
     }

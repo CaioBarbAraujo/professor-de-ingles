@@ -1,7 +1,7 @@
 {
-  "name": "Teacher Alex — Tutor de Inglês (Áudio + Texto)",
-  "short_name": "Teacher Alex",
-  "description": "Tutor interativo de inglês com conversação por voz, áudio neural, exercícios de escrita e acompanhamento de progresso.",
+  "name": "Tutor de Idiomas — Áudio + Texto (EN • ES • ZH • RU • IT)",
+  "short_name": "Tutor Idiomas",
+  "description": "Tutor interativo de Inglês, Espanhol, Chinês, Russo e Italiano com conversação por voz, áudio neural, exercícios de escrita e progresso separado por idioma.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0b1020",
