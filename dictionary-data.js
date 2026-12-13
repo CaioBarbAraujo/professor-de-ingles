@@ -5,6 +5,7 @@
 
 window.DICTIONARY_CATEGORIES = [
   { id: 'all', label: '✨ Todas' },
+  { id: 'learned', label: '🌟 Minhas / IA' },
   { id: 'greetings', label: '👋 Cumprimentos' },
   { id: 'basics', label: '👤 Verbos & Base' },
   { id: 'food', label: '🍽️ Comida & Café' },

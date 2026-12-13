@@ -209,6 +209,8 @@
         vocab: [],
         mistakes: []
       },
+      customDict: [],
+      masteredWords: [],
       currentMode: 'conversa',
       sessionTitle: `Aula com ${lang.tutorName}`,
       expectedMode: 'either',
@@ -269,12 +271,35 @@
   // Dictionary UI state
   const dictState = {
     category: 'all',
+    masteryFilter: 'all', // 'all' | 'todo' | 'done'
     query: '',
     view: 'list', // 'list' | 'cards'
     cardIdx: 0,
     cardFlipped: false,
     shuffledList: null,
     aiEntry: null
+  };
+
+  const DICT_PACK_SCHEMA = {
+    type: 'OBJECT',
+    properties: {
+      words: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            word: { type: 'STRING', description: 'Essential word or short phrase in the target language.' },
+            rom: { type: 'STRING', description: 'Pinyin with tones (Chinese) or Latin reading guide (Russian); empty string for EN/ES/IT.' },
+            pt: { type: 'STRING', description: 'Clear meaning in Brazilian Portuguese (PT-BR).' },
+            ex: { type: 'STRING', description: 'Short natural beginner example sentence in the target language.' },
+            exRom: { type: 'STRING', description: 'Pinyin/romanization of ex for Chinese/Russian; empty string otherwise.' },
+            exPt: { type: 'STRING', description: 'Natural PT-BR translation of ex.' }
+          },
+          required: ['word', 'pt', 'ex', 'exPt']
+        }
+      }
+    },
+    required: ['words']
   };
 
   const DICT_AI_SCHEMA = {
@@ -362,6 +387,9 @@
     dictCardTab: $('dictCardTab'),
     dictSearchInput: $('dictSearchInput'),
     dictAiLookupBtn: $('dictAiLookupBtn'),
+    dictGenTopicSelect: $('dictGenTopicSelect'),
+    dictGenerateBtn: $('dictGenerateBtn'),
+    dictMasteryFilter: $('dictMasteryFilter'),
     dictCategories: $('dictCategories'),
     dictAiResult: $('dictAiResult'),
     dictList: $('dictList'),
@@ -424,6 +452,8 @@
         mergedLanguages[k] = {
           ...base,
           ...saved,
+          customDict: Array.isArray(saved.customDict) ? saved.customDict : [],
+          masteredWords: Array.isArray(saved.masteredWords) ? saved.masteredWords : [],
           profile: { ...base.profile, ...(saved.profile || {}) }
         };
       });
@@ -1221,6 +1251,20 @@ Responda ESTRITAMENTE em JSON válido seguindo o schema solicitado.`;
         }
       }
 
+      // Auto-feed valid lesson expressions into the growing Dictionary!
+      const expr = structured.expression;
+      if (expr?.phrase && !/placeholder|_/i.test(expr.phrase) && (expr.meaning_pt || expr.example)) {
+        addWordToCustomDict({
+          cat: 'learned',
+          word: expr.phrase,
+          rom: expr.romanization || '',
+          pt: expr.meaning_pt || '',
+          ex: expr.example || expr.phrase,
+          exRom: '',
+          exPt: expr.example_pt || expr.meaning_pt || ''
+        }, 'lesson', false);
+      }
+
       const assistantMsg = {
         id: `a_${Date.now()}`,
         role: 'assistant',
@@ -1851,7 +1895,7 @@ ${recentMistakes}
   }
 
   /* ==========================================================================
-     Interactive Dictionary (Offline Essential Words + AI Lookup + Flashcards)
+     Interactive Growing Dictionary (Offline + Auto-Learned + AI Generator + Flashcards)
      ========================================================================== */
   function normalizeSearch(str) {
     return String(str || '')
@@ -1860,12 +1904,80 @@ ${recentMistakes}
       .replace(/[\u0300-\u036f]/g, '');
   }
 
-  function getFilteredDictItems() {
+  function getAllDictItems() {
     const lang = getLang();
-    const all = (window.DICTIONARY_DATA && window.DICTIONARY_DATA[lang.code]) || [];
+    const ld = getLangData();
+    const custom = Array.isArray(ld.customDict) ? ld.customDict : [];
+    const builtIn = (window.DICTIONARY_DATA && window.DICTIONARY_DATA[lang.code]) || [];
+    const seen = new Set();
+    const merged = [];
+    for (const item of [...custom, ...builtIn]) {
+      const key = normalizeSearch(item.word);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+    return merged;
+  }
+
+  function isWordMastered(word) {
+    const ld = getLangData();
+    const key = normalizeSearch(word);
+    return Array.isArray(ld.masteredWords) && ld.masteredWords.includes(key);
+  }
+
+  function toggleWordMastered(word) {
+    const ld = getLangData();
+    if (!Array.isArray(ld.masteredWords)) ld.masteredWords = [];
+    const key = normalizeSearch(word);
+    const idx = ld.masteredWords.indexOf(key);
+    let nowMastered = false;
+    if (idx >= 0) {
+      ld.masteredWords.splice(idx, 1);
+    } else {
+      ld.masteredWords.push(key);
+      nowMastered = true;
+    }
+    saveState();
+    renderDictionary();
+    showToast(nowMastered ? `✅ "${word}" marcada como dominada!` : `📖 "${word}" voltou para aprender.`);
+  }
+
+  function addWordToCustomDict(entry, source = 'ai', shouldSave = true) {
+    if (!entry?.word || !entry?.pt) return false;
+    const ld = getLangData();
+    if (!Array.isArray(ld.customDict)) ld.customDict = [];
+    const key = normalizeSearch(entry.word);
+    const allExisting = getAllDictItems();
+    if (allExisting.some((it) => normalizeSearch(it.word) === key)) return false;
+
+    ld.customDict.unshift({
+      cat: entry.cat || 'learned',
+      word: entry.word.trim(),
+      rom: (entry.rom || '').trim(),
+      pt: entry.pt.trim(),
+      ex: (entry.ex || entry.word).trim(),
+      exRom: (entry.exRom || '').trim(),
+      exPt: (entry.exPt || entry.pt).trim(),
+      source,
+      addedAt: new Date().toISOString()
+    });
+    if (shouldSave) saveState();
+    return true;
+  }
+
+  function getFilteredDictItems() {
+    const all = getAllDictItems();
     const q = normalizeSearch(dictState.query.trim());
     return all.filter((item) => {
-      if (dictState.category !== 'all' && item.cat !== dictState.category) return false;
+      if (dictState.category === 'learned') {
+        if (!item.source && item.cat !== 'learned') return false;
+      } else if (dictState.category !== 'all' && item.cat !== dictState.category) {
+        return false;
+      }
+      const mastered = isWordMastered(item.word);
+      if (dictState.masteryFilter === 'todo' && mastered) return false;
+      if (dictState.masteryFilter === 'done' && !mastered) return false;
       if (!q) return true;
       return (
         normalizeSearch(item.word).includes(q) ||
@@ -1894,30 +2006,41 @@ ${recentMistakes}
     const lang = getLang();
     const ld = getLangData();
     const cats = window.DICTIONARY_CATEGORIES || [];
+    const allItems = getAllDictItems();
+    const masteredCount = allItems.filter((it) => isWordMastered(it.word)).length;
+    const pct = allItems.length ? Math.round((masteredCount / allItems.length) * 100) : 0;
     const items = getFilteredDictItems();
 
     el.dictTitle.textContent = `📖 Dicionário de ${lang.name} ${lang.flag}`;
-    el.dictCount.textContent = `${items.length} palavras`;
+    el.dictCount.textContent = `${allItems.length} palavras • ${masteredCount} já sei (${pct}%)`;
 
     el.dictListTab.classList.toggle('active', dictState.view === 'list');
     el.dictCardTab.classList.toggle('active', dictState.view === 'cards');
 
-    el.dictCategories.innerHTML = cats.map((c) => `
-      <button class="cat-pill ${dictState.category === c.id ? 'active' : ''}" data-dict-cat="${c.id}" type="button">
-        ${escapeHtml(c.label)}
-      </button>
-    `).join('');
+    el.dictMasteryFilter?.querySelectorAll('[data-mastery]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mastery === dictState.masteryFilter);
+    });
+
+    el.dictCategories.innerHTML = cats.map((c) => {
+      const countLabel = c.id === 'learned' ? ` (${(ld.customDict || []).length})` : '';
+      return `
+        <button class="cat-pill ${dictState.category === c.id ? 'active' : ''}" data-dict-cat="${c.id}" type="button">
+          ${escapeHtml(c.label)}${countLabel}
+        </button>
+      `;
+    }).join('');
 
     // Render AI lookup card if present
     if (dictState.aiEntry) {
       const a = dictState.aiEntry;
       const isSaved = ld.profile.vocab.some((v) => v.phrase.toLowerCase() === a.word.toLowerCase());
+      const mastered = isWordMastered(a.word);
       el.dictAiResult.classList.remove('hidden');
       el.dictAiResult.innerHTML = `
         <div class="dict-card ai-card">
           <div class="dict-word-row">
             <div>
-              <div style="font-size:11px;font-weight:700;color:#a5b4fc;text-transform:uppercase;margin-bottom:2px">✨ Tradução Inteligente (${escapeHtml(a.part_of_speech || 'expressão')})</div>
+              <div style="font-size:11px;font-weight:700;color:#a5b4fc;text-transform:uppercase;margin-bottom:2px">✨ Tradução Inteligente (${escapeHtml(a.part_of_speech || 'expressão')}) • Adicionada ao seu Dicionário!</div>
               <div class="dict-word">${escapeHtml(a.word)}</div>
               ${a.rom ? `<div class="dict-rom">🔤 ${escapeHtml(a.rom)}</div>` : ''}
             </div>
@@ -1933,7 +2056,8 @@ ${recentMistakes}
           <div class="dict-actions">
             <button class="chip-btn" data-dict-slow="${escapeAttr(a.word)}">🐢 Devagar</button>
             <button class="chip-btn" data-dict-speak="${escapeAttr(a.ex)}">🔊 Exemplo</button>
-            <button class="chip-btn" data-dict-save-ai="1">${isSaved ? '⭐ Salvo' : '☆ Salvar'}</button>
+            <button class="chip-btn ${mastered ? 'mastered-on' : ''}" data-dict-master="${escapeAttr(a.word)}">${mastered ? '✅ Já sei' : '☐ Já sei'}</button>
+            <button class="chip-btn" data-dict-save-ai="1">${isSaved ? '⭐ Salvo' : '☆ Vocab'}</button>
             <button class="btn-secondary" style="padding:4px 10px;font-size:12px" data-dict-practice="${escapeAttr(a.word + ' (' + a.pt + ')')}">💬 Praticar na aula</button>
           </div>
         </div>
@@ -1948,22 +2072,27 @@ ${recentMistakes}
       el.dictFlashcardView.classList.add('hidden');
 
       if (!items.length) {
-        el.dictList.innerHTML = `
-          <div class="nb-empty" style="grid-column:1/-1;padding:28px">
-            Nenhuma palavra encontrada no pacote offline para "<strong>${escapeHtml(dictState.query)}</strong>".<br><br>
-            Clique em <strong>✨ Traduzir com IA</strong> acima para traduzir qualquer palavra ou frase com pronúncia e exemplo!
-          </div>
-        `;
+        const emptyHint = dictState.query
+          ? `Nenhuma palavra encontrada para "<strong>${escapeHtml(dictState.query)}</strong>".<br><br>Clique em <strong>✨ Traduzir com IA</strong> acima — além de traduzir, ela já fica salva automaticamente no seu Dicionário!`
+          : dictState.category === 'learned'
+            ? `Suas palavras pesquisadas com IA, aprendidas nas aulas e geradas em <strong>➕ Gerar +15 palavras</strong> aparecerão aqui!`
+            : `Nenhuma palavra nesse filtro ainda. Experimente clicar em <strong>➕ Gerar +15 palavras</strong> ou trocar o filtro acima!`;
+        el.dictList.innerHTML = `<div class="nb-empty" style="grid-column:1/-1;padding:28px">${emptyHint}</div>`;
         return;
       }
 
       el.dictList.innerHTML = items.map((item, idx) => {
         const isSaved = ld.profile.vocab.some((v) => v.phrase.toLowerCase() === item.word.toLowerCase());
+        const mastered = isWordMastered(item.word);
+        const badge = item.source === 'lesson' ? '<span class="source-badge">Aula</span>'
+          : item.source === 'ai' ? '<span class="source-badge">IA</span>'
+          : item.source === 'pack' ? '<span class="source-badge">+Pack</span>'
+          : '';
         return `
-          <div class="dict-card">
+          <div class="dict-card ${mastered ? 'mastered' : ''}">
             <div class="dict-word-row">
               <div>
-                <div class="dict-word">${escapeHtml(item.word)}</div>
+                <div class="dict-word">${escapeHtml(item.word)}${badge}</div>
                 ${item.rom ? `<div class="dict-rom">🔤 ${escapeHtml(item.rom)}</div>` : ''}
               </div>
               <button class="chip-btn" data-dict-speak="${escapeAttr(item.word)}" title="Ouvir palavra">🔊</button>
@@ -1975,9 +2104,10 @@ ${recentMistakes}
               <div class="dict-ex-pt">🇧🇷 ${escapeHtml(item.exPt)}</div>
             </div>
             <div class="dict-actions">
+              <button class="chip-btn ${mastered ? 'mastered-on' : ''}" data-dict-master="${escapeAttr(item.word)}" title="Marcar como já aprendida">${mastered ? '✅ Já sei' : '☐ Já sei'}</button>
               <button class="chip-btn" data-dict-slow="${escapeAttr(item.word)}" title="Ouvir devagar">🐢 0.75x</button>
               <button class="chip-btn" data-dict-speak="${escapeAttr(item.ex)}" title="Ouvir frase exemplo">🔊 Frase</button>
-              <button class="chip-btn" data-dict-save="${idx}">${isSaved ? '⭐ Salvo' : '☆ Salvar'}</button>
+              <button class="chip-btn" data-dict-save="${idx}">${isSaved ? '⭐' : '☆'}</button>
               <button class="chip-btn" style="color:var(--accent);border-color:rgba(56,189,248,0.4)" data-dict-practice="${escapeAttr(item.word + ' (' + item.pt + ')')}">💬 Praticar</button>
             </div>
           </div>
@@ -1989,17 +2119,18 @@ ${recentMistakes}
 
       const deck = dictState.shuffledList || items;
       if (!deck.length) {
-        el.dictFlashcardView.innerHTML = `<div class="nb-empty">Selecione uma categoria com palavras para treinar Flashcards.</div>`;
+        el.dictFlashcardView.innerHTML = `<div class="nb-empty">Nenhuma palavra nesse filtro para treinar Flashcards. Troque o filtro ou clique em <strong>➕ Gerar +15 palavras</strong>!</div>`;
         return;
       }
       if (dictState.cardIdx >= deck.length) dictState.cardIdx = 0;
       if (dictState.cardIdx < 0) dictState.cardIdx = deck.length - 1;
       const card = deck[dictState.cardIdx];
       const isSaved = ld.profile.vocab.some((v) => v.phrase.toLowerCase() === card.word.toLowerCase());
+      const mastered = isWordMastered(card.word);
 
       el.dictFlashcardView.innerHTML = `
-        <div class="flashcard-progress">Cartão ${dictState.cardIdx + 1} de ${deck.length} • Clique no cartão para ver a tradução</div>
-        <div class="flashcard" id="activeFlashcard">
+        <div class="flashcard-progress">Cartão ${dictState.cardIdx + 1} de ${deck.length} ${mastered ? '• ✅ Já dominada' : '• 📖 Em aprendizado'}</div>
+        <div class="flashcard" id="activeFlashcard" style="${mastered ? 'border-color:rgba(16,185,129,0.55)' : ''}">
           <div class="fc-word">${escapeHtml(card.word)}</div>
           ${card.rom ? `<div class="fc-rom">🔤 ${escapeHtml(card.rom)}</div>` : ''}
           <div class="inline-actions" style="justify-content:center">
@@ -2018,6 +2149,7 @@ ${recentMistakes}
         <div class="fc-controls">
           <button class="btn-ghost" type="button" id="fcPrevBtn">← Anterior</button>
           <button class="btn-secondary" type="button" id="fcFlipBtn">${dictState.cardFlipped ? '🙈 Esconder' : '👁️ Revelar'}</button>
+          <button class="btn-ghost ${mastered ? 'mastered-on' : ''}" type="button" data-dict-master="${escapeAttr(card.word)}">${mastered ? '✅ Já sei!' : '☐ Marcar Já sei'}</button>
           <button class="btn-primary" type="button" id="fcNextBtn">Próxima →</button>
           <button class="btn-ghost" type="button" id="fcShuffleBtn">🔀 Embaralhar</button>
           <button class="btn-ghost" type="button" data-dict-save-card="1">${isSaved ? '⭐ Salvo' : '☆ Salvar'}</button>
@@ -2079,16 +2211,95 @@ O aluno buscou: "${query}".
       const parsed = JSON.parse(answerPart?.text || '{}');
       if (!parsed.word || !parsed.pt) throw new Error('Resposta incompleta do dicionário.');
 
+      addWordToCustomDict({ ...parsed, cat: 'learned' }, 'ai', true);
       dictState.aiEntry = parsed;
       dictState.view = 'list';
       renderDictionary();
       if (state.settings.autoPlay) speakText(parsed.word);
+      showToast(`✨ "${parsed.word}" traduzida e adicionada ao seu Dicionário!`);
     } catch (err) {
       showToast(`Erro no Dicionário IA: ${err.message}`);
     } finally {
       clearTimeout(timeoutId);
       el.dictAiLookupBtn.disabled = false;
       el.dictAiLookupBtn.textContent = '✨ Traduzir com IA';
+    }
+  }
+
+  async function generateMoreWordsWithAI() {
+    if (state.settings.demoMode || state.settings.apiKey.trim().length <= 10) {
+      showToast('Para gerar pacotes de +15 palavras novas com IA, cole sua chave gratuita do Gemini em ⚙️ Config.');
+      return;
+    }
+
+    const lang = getLang();
+    const ld = getLangData();
+    const topic = el.dictGenTopicSelect?.value || 'palavras essenciais do dia a dia';
+    const existingList = getAllDictItems().map((it) => it.word).slice(0, 100);
+    const apiKey = state.settings.apiKey.trim();
+    const model = state.settings.chatModel || 'gemini-2.5-flash';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    el.dictGenerateBtn.disabled = true;
+    el.dictGenerateBtn.textContent = '⏳ Gerando 15 palavras...';
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 35000);
+
+    try {
+      const prompt = `Gere EXATAMENTE 15 palavras ou expressões curtas muito úteis em ${lang.name} (${lang.nativeName}) para um brasileiro (nível atual: ${ld.profile.level}) sobre o tema: "${topic}".
+REGRAS IMPORTANTES:
+- NÃO repita nenhuma destas palavras já existentes no dicionário do aluno: ${existingList.join(', ')}.
+- Priorize vocabulário real e de altíssima frequência que ajude o aluno a montar frases no dia a dia.
+- ${lang.needsRomanization ? `Preencha OBRIGATORIAMENTE "rom" e "exRom" com ${lang.romanizationLabel}.` : 'Deixe "rom" e "exRom" vazios ("").'}
+- Cada item precisa de tradução clara em PT-BR ("pt") e 1 frase de exemplo curta e natural ("ex") com tradução em PT-BR ("exPt").`;
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.75,
+            responseMimeType: 'application/json',
+            responseSchema: DICT_PACK_SCHEMA
+          }
+        })
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const answerPart = parts.find((p) => p.text && !p.thought) || parts.find((p) => p.text);
+      const parsed = JSON.parse(answerPart?.text || '{}');
+      const generated = Array.isArray(parsed.words) ? parsed.words : [];
+
+      let added = 0;
+      for (const w of generated) {
+        if (addWordToCustomDict({ ...w, cat: 'learned' }, 'pack', false)) {
+          added += 1;
+        }
+      }
+      saveState();
+      dictState.category = 'learned';
+      dictState.masteryFilter = 'todo';
+      dictState.query = '';
+      dictState.shuffledList = null;
+      dictState.cardIdx = 0;
+      el.dictSearchInput.value = '';
+      renderDictionary();
+      showToast(added > 0
+        ? `🎉 +${added} palavras novas adicionadas ao Dicionário de ${lang.name}!`
+        : 'Todas as palavras sugeridas já estavam no seu Dicionário — tente outro tema!'
+      );
+    } catch (err) {
+      showToast(`Erro ao gerar palavras: ${err.message}`);
+    } finally {
+      clearTimeout(timeoutId);
+      el.dictGenerateBtn.disabled = false;
+      el.dictGenerateBtn.textContent = '➕ Gerar +15 palavras';
     }
   }
 
@@ -2215,6 +2426,16 @@ O aluno buscou: "${query}".
       }
     });
     el.dictAiLookupBtn?.addEventListener('click', lookupWordWithAI);
+    el.dictGenerateBtn?.addEventListener('click', generateMoreWordsWithAI);
+    el.dictMasteryFilter?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mastery]');
+      if (!btn) return;
+      dictState.masteryFilter = btn.dataset.mastery;
+      dictState.shuffledList = null;
+      dictState.cardIdx = 0;
+      dictState.cardFlipped = false;
+      renderDictionary();
+    });
     el.dictCategories?.addEventListener('click', (e) => {
       const pill = e.target.closest('[data-dict-cat]');
       if (!pill) return;
@@ -2239,6 +2460,12 @@ O aluno buscou: "${query}".
       if (slowBtn) {
         e.stopPropagation();
         speakText(slowBtn.dataset.dictSlow, null, null, 0.74);
+        return;
+      }
+      const masterBtn = e.target.closest('[data-dict-master]');
+      if (masterBtn) {
+        e.stopPropagation();
+        toggleWordMastered(masterBtn.dataset.dictMaster);
         return;
       }
       const practiceBtn = e.target.closest('[data-dict-practice]');

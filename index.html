@@ -355,7 +355,25 @@
       <div class="dict-toolbar">
         <div class="input-with-btn">
           <input type="text" id="dictSearchInput" placeholder="Buscar palavra em português ou no idioma alvo (ex.: água, obrigado, grazie)..." autocomplete="off" />
-          <button class="btn-primary" id="dictAiLookupBtn" type="button" title="Traduzir qualquer palavra com IA + exemplos">✨ Traduzir com IA</button>
+          <button class="btn-primary" id="dictAiLookupBtn" type="button" title="Traduzir qualquer palavra com IA e salvar no Dicionário">✨ Traduzir com IA</button>
+        </div>
+        <div class="dict-grow-row">
+          <select id="dictGenTopicSelect" aria-label="Tema para gerar mais palavras">
+            <option value="Iniciante do zero: palavras mais usadas no dia a dia">🌱 Tema: Iniciante do Zero</option>
+            <option value="Casa, família, rotina diária e objetos comuns">🏠 Tema: Casa, Família & Rotina</option>
+            <option value="Trabalho, estudos, reuniões e tecnologia">💼 Tema: Trabalho, Estudo & TI</option>
+            <option value="Comida, bebidas, restaurante e supermercado">🍽️ Tema: Comida & Restaurante</option>
+            <option value="Viagem, aeroporto, hotel, transporte e direções">✈️ Tema: Viagem & Hotel</option>
+            <option value="Verbos e adjetivos essenciais do cotidiano">🗣️ Tema: Verbos & Adjetivos</option>
+            <option value="Compras, roupas, cores, números e dinheiro">🛍️ Tema: Compras & Roupas</option>
+            <option value="Saúde, corpo humano, farmácia e clima">🏥 Tema: Saúde & Clima</option>
+          </select>
+          <button class="btn-secondary" id="dictGenerateBtn" type="button" title="Gerar 15 palavras novas sem repetir as que você já tem">➕ Gerar +15 palavras</button>
+          <div class="dict-mastery-filter" id="dictMasteryFilter">
+            <button class="cat-pill active" data-mastery="all" type="button">Todas</button>
+            <button class="cat-pill" data-mastery="todo" type="button">📖 Aprender</button>
+            <button class="cat-pill" data-mastery="done" type="button">✅ Já sei</button>
+          </div>
         </div>
         <div class="dict-cats" id="dictCategories"></div>
       </div>

@@ -1257,8 +1257,56 @@ button, input, select, textarea {
   outline: none;
 }
 
-.dict-toolbar input:focus {
+.dict-toolbar input:focus,
+.dict-toolbar select:focus {
   border-color: var(--accent);
+}
+
+.dict-grow-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dict-grow-row select {
+  flex: 1;
+  min-width: 190px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.dict-mastery-filter {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.dict-card.mastered {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.06);
+}
+
+.chip-btn.mastered-on {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
+}
+
+.source-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  color: #a5b4fc;
+  background: rgba(129, 140, 248, 0.16);
+  padding: 1px 6px;
+  border-radius: 999px;
+  margin-left: 6px;
+  vertical-align: middle;
 }
 
 .dict-cats {
