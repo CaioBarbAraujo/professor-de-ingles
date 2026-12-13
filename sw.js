@@ -1,8 +1,9 @@
-const CACHE_NAME = 'teacher-alex-v6';
+const CACHE_NAME = 'teacher-alex-v7';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './dictionary-data.js',
   './app.js',
   './manifest.json',
   './icon.svg'

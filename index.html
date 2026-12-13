@@ -66,6 +66,13 @@
       <div class="sidebar-section">
         <div class="section-title">Modos de Aula</div>
         <div class="mode-list">
+          <button class="mode-btn mode-highlight" id="openDictBtn">
+            <span class="mode-icon">📖</span>
+            <span class="mode-text">
+              <strong>Dicionário & Palavras</strong>
+              <small>Aprenda palavras base + áudio + flashcards</small>
+            </span>
+          </button>
           <button class="mode-btn" data-mode="nivel">
             <span class="mode-icon">🎯</span>
             <span class="mode-text">
@@ -145,6 +152,9 @@
             <option value="ru">🇷🇺 Russo</option>
             <option value="it">🇮🇹 Italiano</option>
           </select>
+          <button class="pill-toggle" id="topDictBtn" title="Abrir Dicionário de Palavras Essenciais">
+            📖 <span>Dicionário</span>
+          </button>
           <button class="pill-toggle active" id="autoPlayToggle" title="Tocar áudio do tutor automaticamente">
             🔊 <span>Auto-áudio</span>
           </button>
@@ -325,9 +335,43 @@
     </div>
   </div>
 
+  <!-- Dictionary Modal -->
+  <div class="modal-overlay hidden" id="dictionaryModal">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div class="dict-header-left">
+          <h2 id="dictTitle">📖 Dicionário Essencial</h2>
+          <span class="dict-count" id="dictCount"></span>
+        </div>
+        <div class="dict-header-actions">
+          <div class="dict-view-switch">
+            <button class="tab-btn active" id="dictListTab" type="button">📋 Lista</button>
+            <button class="tab-btn" id="dictCardTab" type="button">🃏 Flashcards</button>
+          </div>
+          <button class="icon-btn" id="closeDictBtn" aria-label="Fechar">✕</button>
+        </div>
+      </div>
+
+      <div class="dict-toolbar">
+        <div class="input-with-btn">
+          <input type="text" id="dictSearchInput" placeholder="Buscar palavra em português ou no idioma alvo (ex.: água, obrigado, grazie)..." autocomplete="off" />
+          <button class="btn-primary" id="dictAiLookupBtn" type="button" title="Traduzir qualquer palavra com IA + exemplos">✨ Traduzir com IA</button>
+        </div>
+        <div class="dict-cats" id="dictCategories"></div>
+      </div>
+
+      <div class="modal-body dict-body">
+        <div id="dictAiResult" class="hidden"></div>
+        <div class="dict-grid" id="dictList"></div>
+        <div class="flashcard-stage hidden" id="dictFlashcardView"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
+  <script src="./dictionary-data.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

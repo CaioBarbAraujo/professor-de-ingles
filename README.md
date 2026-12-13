@@ -12,6 +12,7 @@ App web (PWA) pessoal para prática de idiomas com foco em conversação real do
 - 🇮🇹 **Italiano** — *Prof. Sofia* (`it-IT`)
 
 ## Recursos
+- **📖 Dicionário Essencial & Flashcards (5 idiomas):** mais de 135 palavras e frases-chave organizadas em 6 categorias (Cumprimentos, Verbos & Base, Comida & Café, Viagem, Tempo & Preço e Salva-Vidas), com áudio normal/devagar, **Modo Flashcard**, botão **💬 Praticar na aula** e **✨ Traduzir com IA** para pesquisar qualquer palavra sob demanda!
 - Respostas do tutor em **áudio + texto + tradução obrigatória em PT-BR** (Voz do Navegador ou Voz Neural TTS do Gemini)
 - Guia fonético automático (**Pinyin** em chinês e **transliteração** em russo)
 - Correções sempre bilíngues (**Idioma alvo + PT-BR**) com botão **🔊 Ouvir correta**
